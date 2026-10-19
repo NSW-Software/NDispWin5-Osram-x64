@@ -1,0 +1,90 @@
+==========================================================================================
+ REQUEST TO IT: stop background Group Policy refresh on production PC KLM-6CAS2306-X
+ (Kulim A302 dispenser, account my-bek-e2-4)        Prepared 19 Oct 2026
+==========================================================================================
+
+SUMMARY
+  The dispenser software on this PC freezes when Windows announces a settings change, which it
+  does every time Group Policy refreshes. We recorded those announcements on the PC for three
+  days. User Group Policy refreshes every 112 minutes, and a recorded freeze on 16 Oct started
+  in the same second as one of those refreshes. Please stop (or greatly lengthen) the background
+  Group Policy refresh on this one PC.
+
+
+WHAT WE RECORDED
+  A small logging program (BroadcastLog) ran on the PC from 15 Oct 15:56 to 17 Oct 02:04. It only
+  listens to the system-wide WM_SETTINGCHANGE broadcasts that every program receives.
+
+  1. A Group Policy refresh every 112 minutes, all day and night.
+     Every cycle looks exactly like this one (times are the PC clock):
+
+       2026-10-16 01:38:16.810  WM_SETTINGCHANGE  section="Windows"  wParam=0x1
+       2026-10-16 01:38:16.935  WM_SETTINGCHANGE  section="Windows"  wParam=0x1
+       2026-10-16 01:38:17.091  WM_SETTINGCHANGE  section="Windows"  wParam=0x1
+       2026-10-16 01:38:17.294  WM_SETTINGCHANGE  section="Windows"  wParam=0x1
+       2026-10-16 01:38:17.497  WM_SETTINGCHANGE  section="Windows"  wParam=0x1
+       2026-10-16 01:40:17.286  WM_SETTINGCHANGE  section="Windows"  wParam=0x0
+       2026-10-16 01:40:18.083  WM_SETTINGCHANGE  section="Windows"  wParam=0x0
+       2026-10-16 01:40:18.176  WM_SETTINGCHANGE  section="Policy"   wParam=0x0
+
+     section="Policy" with wParam=0 is what Windows sends when USER policy has been applied.
+     The cycle starts were 112 minutes apart every time (19 cycles):
+       15 Oct  16:18  18:10  20:02  21:54  23:46
+       16 Oct  01:38  03:30  05:22  07:14  09:06  10:58  12:50  14:42  16:34  18:26  20:18  22:10
+       17 Oct  00:02  01:54
+
+  2. No COMPUTER-policy broadcast (section="Policy", wParam=1) in the whole three days.
+     So the local setting "Turn off background refresh of Group Policy" (enabled on 7 Sept)
+     appears to stop the computer-side refresh, but the USER-side refresh still runs.
+
+  3. The freeze on 16 Oct started in the same second as a refresh.
+     The dispenser's own watchdog (it checks the screen once per second):
+       2026-10-16 01:38:21.122  UI WATCHDOG: UI thread unresponsive for ~5.1 s
+       ... continued until the operator restarted the software at about 01:43.
+     5.1 s before 01:38:21.1 is 01:38:16.0, and the refresh's first message arrived at
+     01:38:16.81 (line 1 above).
+
+  4. Earlier freezes fall on the same schedule. On 23 Sept the dispenser froze at 02:58:17,
+     04:50:17 and 23:30:15. Counting forward in 112-minute steps from each of these lands exactly
+     on the 15-17 Oct cycle starts (for example 23 Sept 04:50:17 + 289 x 112 min =
+     15 Oct 16:18:17). So the refresh schedule has run unchanged since at least 23 Sept, and
+     each of those freezes began at the start of a refresh.
+
+  Not every refresh causes a freeze. It happens when the software is in a vulnerable state, which
+  is why the freezes look random. But every freeze we have been able to time started at a refresh.
+
+
+WHAT WE ARE ASKING
+  For this one PC only:
+  1. Please check why user Group Policy still refreshes in the background, although
+     "Turn off background refresh of Group Policy" is enabled locally
+     (gpresult /scope user and /scope computer; the GroupPolicy Operational event log shows
+     whether each run was periodic or manual).
+  2. Please stop the background refresh for this PC, computer AND user side. Policy would still
+     apply at every restart and log on.
+  3. If that is not allowed: set "Set Group Policy refresh interval for users" (and for
+     computers) to 1440 minutes, offset 0. That is about 13 refreshes a day reduced to 1.
+     Please do not use 0 minutes: 0 means "refresh every 7 seconds".
+  4. Alternative: if production could run under a local (non-domain) account on this PC, there
+     would be no user Group Policy to refresh at all. Catch: the dispenser reads its ICC lot,
+     input and output files from \\int.osram-light.com\... shares, so that account would still
+     need access to those shares (for example stored credentials or a service account).
+  5. Please tell us which user-policy settings re-apply on every refresh. Each cycle opens with
+     five section="Windows" announcements, the kind sent when a user setting such as a default
+     printer is re-applied. Knowing the source may allow a narrower fix.
+  6. Please avoid pushing gpupdate / Invoke-GPUpdate, software installs, or remote sessions to
+     this PC during production. Each of those sends the same kind of announcement.
+
+
+WHAT WE ARE DOING ON OUR SIDE
+  The underlying weakness is in the dispenser software, and we are preparing a software fix
+  so that these announcements can no longer freeze it, whatever sends them. Until that fix has
+  been released and proven on this machine, stopping the refresh removes the trigger behind
+  every freeze we have timed.
+
+
+ATTACHED / AVAILABLE ON REQUEST
+  - BroadcastLog_20261015 to _20261018 (the full recordings)
+  - Dispenser debug log for 16 Oct (UI WATCHDOG lines from 01:38:21)
+  - Results of: reg query, gpresult, Group Policy event list (on-site procedure, Section 1)
+==========================================================================================

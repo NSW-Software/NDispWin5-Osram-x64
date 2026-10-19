@@ -1,0 +1,113 @@
+==========================================================================================
+ KULIM A302 - LOCAL GROUP POLICY SETTINGS: WHAT TO SET AND WHAT TO TICK
+ Prepared 19 Oct 2026  |  PC KLM-6CAS2306-X
+==========================================================================================
+
+WHY
+---
+BroadcastLog shows that USER Group Policy still refreshes every 112 minutes. Each refresh
+sends 8 "settings changed" messages, and the freeze on 16 Oct 01:38:16 started in the same
+second as one of them. The changes below stop Group Policy re-applying in the background while
+NDispWin is running. Policy still applies at every Windows restart and log on.
+
+Only a few settings are involved. Leave everything not listed here exactly as it is.
+
+
+BEFORE YOU START
+----------------
+- Do this at a planned stop. Close NDispWin first.
+- Open the editor: Win+R > gpedit.msc > Enter (needs administrator rights).
+- To open a setting: double-click it. A window opens with Not Configured / Enabled / Disabled
+  on the left and the Options checkboxes below.
+
+
+THE SETTINGS
+------------
+(1) ALREADY DONE on 7 Sept - just confirm it is still like this:
+    Computer Configuration > Administrative Templates > System > Group Policy >
+    "Turn off background refresh of Group Policy"
+        (o) Enabled            (no options)
+
+(2) CHANGE:
+    Computer Configuration > Administrative Templates > System > Group Policy >
+    "Configure registry policy processing"
+        (o) Enabled
+        [X] Do not apply during periodic background processing           <- TICK
+        [ ] Process even if the Group Policy objects have not changed    <- leave UNTICKED
+    Then OK.
+    Note: "Enabled" with nothing ticked changes nothing. The tick is what does the work.
+    Why: this part of Group Policy (Administrative Templates) is the one that applies user
+    policy settings and announces them with "settings changed" messages.
+
+(3) CHANGE:
+    User Configuration > Administrative Templates > System > Group Policy >
+    "Set Group Policy refresh interval for users"
+        (o) Enabled
+        Minutes: 44640           (the maximum, about 31 days)
+        Random offset: 0
+    Then OK.
+    NEVER enter 0 minutes: 0 means "refresh every 7 seconds".
+    Why: user policy is the side that is still refreshing every 112 minutes.
+
+(4) LEAVE AS "Not Configured":
+    "Configure scripts policy processing"
+        Scripts only run at startup and log on, so this has no effect on the problem.
+    "Configure security policy processing"
+        Security settings belong to the computer, not the user, so this cannot be the source
+        of the user-side refresh. Changing it would also delay IT's security updates.
+    All other entries in that folder (disk quota, EFS, IP security, wired, wireless,
+    folder redirection, software installation, Internet Explorer Maintenance,
+    loopback processing, ...).
+
+
+APPLY
+-----
+After OK on (2) and (3): restart Windows. This is the simplest way to make sure everything
+takes effect. Settings (1) and (2) are computer settings, and with background refresh off they
+are only picked up at a restart.
+Do NOT run gpupdate while NDispWin is open: gpupdate sends the very message that freezes it.
+
+
+CHECK IT WORKED  (after the restart; PowerShell, can be non-administrator)
+-----------------------------------------------------------------------
+  reg query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System" /v DisableBkGndGroupPolicy
+      expect:  DisableBkGndGroupPolicy    REG_DWORD    0x1
+
+  reg query "HKLM\SOFTWARE\Policies\Microsoft\Windows\Group Policy\{35378EAC-683F-11D2-A89A-00C04FBBCFA2}" /v NoBackgroundPolicy
+      expect:  NoBackgroundPolicy    REG_DWORD    0x1          (this is setting 2)
+
+  reg query "HKCU\Software\Policies\Microsoft\Windows\System" /v GroupPolicyRefreshTime
+      expect:  GroupPolicyRefreshTime    REG_DWORD    0xae60     (0xae60 = 44640, setting 3)
+
+  Then leave BroadcastLog running. Before the change, a group of lines like
+      WM_SETTINGCHANGE  section="Windows"  wParam=0x1   (five of them)
+      ... two minutes later ...
+      WM_SETTINGCHANGE  section="Policy"   wParam=0x0
+  arrived every 112 minutes. After the change those groups should stop, apart from right
+  after a restart or log on. Check after 4 hours of running.
+
+  If the groups keep coming every 112 minutes:
+    - run:  gpresult /scope user /h "%USERPROFILE%\Desktop\gp_user.html"   and
+            gpresult /scope computer /h "%USERPROFILE%\Desktop\gp_computer.html"   (as administrator)
+      In each file, look for the three settings above and their "Winning GPO". If a domain
+      policy wins, the local setting cannot beat it - that is for IT
+      (see IT_Request_GroupPolicy_Refresh.txt).
+    - send the BroadcastLog file and both .html files back.
+
+
+UNDO
+----
+Set (2) and (3) back to "Not Configured", OK, restart Windows.
+
+
+WILL THIS SOLVE THE FREEZE?
+---------------------------
+It removes the trigger that started every freeze timed so far (Group Policy refresh, every
+112 minutes). That should stop most of them. It cannot stop the other things that send the
+same kind of message: Windows updates and software installs, display changes (monitor unplugged
+or powered off, remote sessions), theme or colour changes. Those are rarer.
+
+The permanent fix is in the software: NDispWin fix A-2 (SysEventsGuard) makes NDispWin immune
+to these messages whatever sends them. With A-2 installed these settings become a second layer
+of protection, and can stay or be undone as IT prefers.
+==========================================================================================

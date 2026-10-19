@@ -361,6 +361,7 @@ namespace NDispWin
             _ui = ui;
             //Start runs on the UI thread (frm_Main2_Load), so this is the thread to attribute.
             UiMark.BindUiThread(Thread.CurrentThread.ManagedThreadId);
+            SysEventsGuard.Init(Thread.CurrentThread);
             _lastPongTicks = DateTime.UtcNow.Ticks;
             _run = true;
             _monitor = new Thread(Loop) { IsBackground = true, Name = "UiWatchdog" };
@@ -500,6 +501,9 @@ namespace NDispWin
             {
                 try
                 {
+                    //Fix A-2: reroute settings-broadcast subscriptions away from worker threads.
+                    SysEventsGuard.Sweep();
+
                     //Queue at most one outstanding ping so a long freeze cannot pile up work.
                     if (_ui != null && _ui.IsHandleCreated && !_ui.IsDisposed)
                     {
@@ -577,6 +581,265 @@ namespace NDispWin
                 }
 
                 Thread.Sleep(PingIntervalMs);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Stops Windows "settings changed" broadcasts from freezing the UI thread (fix A-2).
+    ///
+    /// Microsoft.Win32.SystemEvents hands WM_SETTINGCHANGE / WM_SYSCOLORCHANGE / WM_THEMECHANGED /
+    /// WM_DISPLAYCHANGE to every subscriber on the thread that subscribed, by a synchronous
+    /// Control.Invoke made from the UI thread. Dialogs built on worker threads (Msg.Show, the
+    /// vision-fail forms) leave subscriptions bound to those workers for the life of the process.
+    /// When such a worker is busy or parked and not pumping messages, the next broadcast makes the
+    /// UI thread wait for it forever. That is the field freeze: reproduced offline 2026-09-03 and
+    /// timed on the machine against a Group Policy refresh at 2026-10-16 01:38:16.
+    ///
+    /// Sweep() switches every subscription bound to a live thread other than the UI thread to
+    /// PostOnlyContext: SystemEvents then queues the handler on its own thread instead of waiting
+    /// for that thread, so the UI thread never waits on a thread that may never answer, and the
+    /// handler still never runs on the wrong thread. Subscriptions bound to the UI thread are left
+    /// exactly as they were. Sweep runs immediately before SystemEvents handles each message
+    /// (BroadcastWindowHook), inside each settings event (SubscribeInEventSweeps) and, as a
+    /// backup, once a second from the watchdog thread.
+    ///
+    /// Relies on private fields of .NET Framework 4.x. If any is missing it logs once and does
+    /// nothing, so it can never leave the program worse off than having no guard.
+    /// </summary>
+    static class SysEventsGuard
+    {
+        static Thread _uiThread;
+        static FieldInfo _handlersField, _lockField, _syncContextField, _destThreadField;
+        static readonly Dictionary<object, string> _eventNames = new Dictionary<object, string>();
+        static bool _ready;
+        static bool _failureLogged;
+        static int _rerouted;
+
+        //What a worker-bound subscription is switched to. SystemEvents calls Send() and waits on it;
+        //this queues the handler on its own thread instead (Post), so the caller - the UI thread -
+        //never waits, and the handler runs on the thread that owns its controls, as it would have.
+        //An earlier version called these handlers directly on the UI thread; SoakTest showed that
+        //touches a worker's controls cross-thread ("Dispose() cannot be called while doing
+        //CreateHandle()"). At most MaxPending are queued per subscription, so a thread that never
+        //pumps again cannot pile up work. If the thread's window is gone, Post throws and
+        //SystemEvents drops the subscription, as it would have anyway.
+        sealed class PostOnlyContext : SynchronizationContext
+        {
+            const int MaxPending = 4;
+            readonly SynchronizationContext _target;
+            int _pending;
+
+            internal PostOnlyContext(SynchronizationContext target)
+            {
+                _target = target;
+            }
+
+            public override void Send(SendOrPostCallback d, object state)
+            {
+                Post(d, state);
+            }
+
+            public override void Post(SendOrPostCallback d, object state)
+            {
+                if (Interlocked.Increment(ref _pending) > MaxPending)
+                {
+                    Interlocked.Decrement(ref _pending);
+                    return;
+                }
+                try
+                {
+                    _target.Post(s =>
+                    {
+                        Interlocked.Decrement(ref _pending);
+                        try { d(s); } catch { }
+                    }, state);
+                }
+                catch
+                {
+                    Interlocked.Decrement(ref _pending);
+                    throw;
+                }
+            }
+
+            public override SynchronizationContext CreateCopy()
+            {
+                return this;
+            }
+        }
+
+        //GLog.WriteDebugLog can throw (Log.DebugLogDir creates the month folder outside any try,
+        //e.g. UnauthorizedAccessException when not elevated). Init runs inside frm_Main2_Load, so a
+        //log line must never be able to break startup.
+        static void LogLine(string s)
+        {
+            try { GLog.WriteDebugLog(s); } catch { }
+        }
+
+        /// <summary>Call once, on the UI thread, before the first Sweep.</summary>
+        public static void Init(Thread uiThread)
+        {
+            _uiThread = uiThread;
+            try
+            {
+                const BindingFlags bf = BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+                Type se = typeof(Microsoft.Win32.SystemEvents);
+                _handlersField = se.GetField("_handlers", bf);
+                _lockField = se.GetField("eventLockObject", bf);
+                Type info = se.Assembly.GetType("Microsoft.Win32.SystemEvents+SystemEventInvokeInfo");
+                _syncContextField = info?.GetField("_syncContext", bf);
+                _destThreadField = typeof(WindowsFormsSynchronizationContext).GetField("destinationThreadRef", bf);
+
+                //The event keys are private static objects named On<Event>Event. Names are for the log only.
+                foreach (FieldInfo f in se.GetFields(BindingFlags.NonPublic | BindingFlags.Static))
+                {
+                    if (f.FieldType != typeof(object) || !f.Name.StartsWith("On") || !f.Name.EndsWith("Event")) continue;
+                    object key = f.GetValue(null);
+                    if (key != null) _eventNames[key] = f.Name.Substring(2, f.Name.Length - 7);
+                }
+
+                _ready = _handlersField != null && _lockField != null && _syncContextField != null && _destThreadField != null;
+            }
+            catch
+            {
+                _ready = false;
+            }
+            if (!_ready)
+            {
+                LogLine("SYSEVENTS GUARD: NOT active - .NET internals not found, settings broadcasts are not guarded.");
+                return;
+            }
+            Sweep();
+            bool hooked = HookSystemEventsWindow();
+            SubscribeInEventSweeps();
+            LogLine(hooked
+                ? "SYSEVENTS GUARD: active - checked before every broadcast is delivered, inside each settings event, and once a second."
+                : "SYSEVENTS GUARD: active - checked inside each settings event and once a second (SystemEvents window not hooked).");
+        }
+
+        //One broadcast can raise two events (WM_THEMECHANGED: UserPreferenceChanging, then
+        //UserPreferenceChanged), and SystemEvents copies the subscriber list separately for each.
+        //A worker that subscribes while the first is being delivered (a dialog being built) lands
+        //in the second copy unswept - GuardTest/SoakTest caught the UI thread waiting on exactly
+        //that for ~2 s. These handlers are subscribed here, on the UI thread and before any worker
+        //can subscribe, so they sit early in each list and are called directly: each event sweeps
+        //itself before it reaches any later (worker) subscriber.
+        static void SubscribeInEventSweeps()
+        {
+            try
+            {
+                Microsoft.Win32.SystemEvents.UserPreferenceChanging += (s, e) => Sweep();
+                Microsoft.Win32.SystemEvents.UserPreferenceChanged += (s, e) => Sweep();
+                Microsoft.Win32.SystemEvents.DisplaySettingsChanging += (s, e) => Sweep();
+                Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (s, e) => Sweep();
+            }
+            catch (Exception ex)
+            {
+                LogLine($"SYSEVENTS GUARD: could not subscribe the in-event sweeps: {ex.Message}");
+            }
+        }
+
+        //The once-a-second sweep alone leaves a gap: a worker can subscribe, stop pumping and meet a
+        //broadcast inside the same second (GuardTest churn mode deadlocked that way). SystemEvents
+        //delivers every event from its own hidden window, so sweeping there, immediately before it
+        //acts on a message, closes the gap.
+        sealed class BroadcastWindowHook : NativeWindow
+        {
+            protected override void WndProc(ref Message m)
+            {
+                try { Sweep(); } catch { }
+                base.WndProc(ref m);
+            }
+        }
+        static BroadcastWindowHook _hook;   //held for the life of the process
+
+        static bool HookSystemEventsWindow()
+        {
+            try
+            {
+                const BindingFlags bf = BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+                Type se = typeof(Microsoft.Win32.SystemEvents);
+                object instance = se.GetField("systemEvents", bf)?.GetValue(null);
+                if (instance == null) return false;     //no subscriber yet, so no window
+                object handle = se.GetField("windowHandle", bf)?.GetValue(instance);
+                if (!(handle is IntPtr) || (IntPtr)handle == IntPtr.Zero) return false;
+
+                BroadcastWindowHook hook = new BroadcastWindowHook();
+                hook.AssignHandle((IntPtr)handle);
+                _hook = hook;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                LogLine($"SYSEVENTS GUARD: could not hook the SystemEvents window: {ex.Message}");
+                return false;
+            }
+        }
+
+        /// <summary>Safe on any thread. Walks at most a few hundred entries.</summary>
+        public static void Sweep()
+        {
+            if (!_ready || _uiThread == null) return;
+            try
+            {
+                object lockObj = _lockField.GetValue(null);
+                if (lockObj == null) return;
+                //Workers add subscriptions under this lock and only hold it briefly. Never wait
+                //long on it: if it is busy, the next sweep is at most a second away.
+                if (!Monitor.TryEnter(lockObj, 50)) return;
+
+                int n = 0;
+                Dictionary<string, int> perEvent = null;
+                try
+                {
+                    IDictionary handlers = _handlersField.GetValue(null) as IDictionary;
+                    if (handlers == null) return;
+                    foreach (DictionaryEntry de in handlers)
+                    {
+                        IEnumerable list = de.Value as IEnumerable;
+                        if (list == null) continue;
+                        foreach (object info in list)
+                        {
+                            //Anything else (null, or a PostOnlyContext from an earlier sweep) is
+                            //already safe.
+                            WindowsFormsSynchronizationContext ctx = _syncContextField.GetValue(info) as WindowsFormsSynchronizationContext;
+                            if (ctx == null) continue;
+                            Thread target = (_destThreadField.GetValue(ctx) as WeakReference)?.Target as Thread;
+                            if (ReferenceEquals(target, _uiThread)) continue;
+                            //A thread that has exited: leave it. Control.Invoke checks whether the
+                            //target thread is still alive and returns or throws at once - no wait.
+                            if (target == null || !target.IsAlive) continue;
+
+                            _syncContextField.SetValue(info, new PostOnlyContext(ctx));
+                            n++;
+                            string name;
+                            if (!_eventNames.TryGetValue(de.Key, out name)) name = "?";
+                            if (perEvent == null) perEvent = new Dictionary<string, int>();
+                            int count;
+                            perEvent.TryGetValue(name, out count);
+                            perEvent[name] = count + 1;
+                        }
+                    }
+                }
+                finally
+                {
+                    Monitor.Exit(lockObj);
+                }
+
+                if (n > 0)
+                {
+                    //Two callers (watchdog thread, SystemEvents window thread), so add atomically.
+                    int total = Interlocked.Add(ref _rerouted, n);
+                    LogLine($"SYSEVENTS GUARD: rerouted {n} subscription(s) bound to other threads ["
+                        + string.Join(", ", perEvent.Select(kv => $"{kv.Key} x{kv.Value}"))
+                        + $"], {total} since start.");
+                }
+            }
+            catch (Exception ex)
+            {
+                if (_failureLogged) return;
+                _failureLogged = true;
+                LogLine($"SYSEVENTS GUARD: sweep failed, will keep trying: {ex.Message}");
             }
         }
     }

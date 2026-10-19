@@ -14,6 +14,71 @@ OsKm
 8.	Volume become higher after material refill 
 9.	Frequency of software hang very high. Camera Offset, select units layout, key parameter…  
 
+ver 6.1.9.47 RS - 20261019 [fix] 
+GControl.cs 
+> Add SysEventsGuard (A-2) to stop UI freeze on Windows settings broadcasts
+
+Cause
+- Dialogs built on worker threads (Msg.Show -> frm_MsgBox, the vision-fail
+  forms) leave Microsoft.Win32.SystemEvents subscriptions bound to that
+  worker thread. Once the thread stops pumping messages, the next
+  WM_SETTINGCHANGE / WM_SYSCOLORCHANGE / WM_THEMECHANGED / WM_DISPLAYCHANGE
+  makes SystemEvents block the UI thread in Control.Invoke forever:
+  screen and clock frozen, machine keeps running, restart needed.
+- Field trigger at Kulim: user Group Policy background refresh, 8
+  WM_SETTINGCHANGE broadcasts per cycle (112 min on KLM-6CAS2306-X).
+  16 Oct 2026 01:38:16 freeze began < 1 s after one (BroadcastLog +
+  UI WATCHDOG). The 23 Sept freezes fall on the same 112-min grid.
+- Not specific to one PC: any machine running this build arms the trap
+  whenever a worker thread shows a dialog, and other Kulim machines hang too.
+
+Change (NDispWin/GControl.cs only)
+- New static class SysEventsGuard.
+  - Sweep(): every subscription bound to a live thread other than the UI
+    thread gets PostOnlyContext (Send -> Post, max 4 pending per
+    subscription). The UI thread never waits on a worker; the handler
+    still runs on its own thread when that thread next pumps.
+    UI-thread subscriptions are untouched; exited threads are left to
+    SystemEvents, which fails them without waiting.
+  - Sweep runs (1) in a NativeWindow hook on SystemEvents' hidden window,
+    before each message it handles; (2) inside UserPreferenceChanging/
+    Changed and DisplaySettingsChanging/Changed (UI-thread handlers added
+    at Init, ahead of any worker subscriber), because one broadcast raises
+    two events with separate subscriber copies; (3) once a second from
+    UiWatchdog.Loop.
+  - Logs "SYSEVENTS GUARD: active - ..." once at start-up and
+    "SYSEVENTS GUARD: rerouted N subscription(s) ..." whenever it disarms
+    a worker-bound subscription. All logging goes through LogLine
+    (try/catch): GLog.WriteDebugLog can throw when Log.DebugLogDir cannot
+    create the month folder, and Init runs inside frm_Main2_Load.
+  - Uses private .NET Framework 4.x fields (SystemEvents._handlers,
+    eventLockObject, systemEvents.windowHandle,
+    SystemEventInvokeInfo._syncContext,
+    WindowsFormsSynchronizationContext.destinationThreadRef), all verified
+    on .NET 4.8. If any is missing it logs "NOT active" and does nothing.
+- UiWatchdog.Start: SysEventsGuard.Init(Thread.CurrentThread).
+- UiWatchdog.Loop: SysEventsGuard.Sweep() each iteration.
+
+Not changed: dispensing, motion, recipe, ICC, camera, SECS/GEM code.
+Fault dialogs behave as before; the short 3-27 s UI pauses (Teach Needle
+camera stop, conveyor init) are a separate cause and are not affected.
+
+Testing (offline, real guard loaded from the built exe)
+- GuardTest, trap built as in the field: without guard the UI thread
+  deadlocked (31.5 s, never recovered); with guard max UI gap 0.1 s in all
+  4 scenarios (dialogs parked, dialogs open during broadcasts, new dialog
+  every 300 ms during broadcasts).
+- SoakTest, guard started via UiWatchdog.Start, 12 worker threads raising
+  real frm_MsgBox (built as Msg.Show does) and stand-ins, Kulim GP pattern
+  every 20 s plus floods, run on a hidden desktop:
+  20 min floods: 6,207 broadcasts, 1,032 dialogs, max UI gap 0.20 s, 0 errors.
+  60 min: [fill in: 0.20 s and 0 errors at 44 of 60 min when written]
+  Same load without guard: 5 stalls in 3 min, worst 20.4 s.
+- Earlier versions tested and replaced: once-a-second sweep only (froze
+  when dialogs opened and closed within 1 s); calling worker handlers
+  directly on the UI thread (cross-thread "Dispose() cannot be called
+  while doing CreateHandle()", 2 in 3,050 dialogs).
+
 ver 6.1.9.46 RS - 20260817 [fix]
 frm_DispCore_DispSetup.Custom
 > Add UI WatchLog

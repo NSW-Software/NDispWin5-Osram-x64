@@ -1,0 +1,290 @@
+==========================================================================================
+ KULIM A302 (OSRAM)  -  UI FREEZE: ON-SITE CHECKS, LOGGER INSTALL AND IT REQUEST
+ Prepared 28 Sept 2026  |  NDispWin-Osram x64 v6.1.9.46
+==========================================================================================
+
+WHAT THIS IS FOR
+----------------
+Now and then the NDispWin screen freezes for good. The hardware keeps running, the screen stops,
+and a restart is needed. The mechanism is known: when Windows sends certain "settings changed"
+messages to every program, NDispWin can lock up. Group Policy refresh is one of those messages.
+
+On 7 Sept, "Turn off background refresh of Group Policy" was enabled on this machine to stop it.
+But the three freezes on 23 Sept fall exactly on a 112-minute cycle, which is the Group Policy
+refresh cycle. So the setting is probably NOT in effect, most likely because a company (domain)
+policy overrides the local setting.
+
+This visit:
+  1. Confirm that with read-only checks (Section 1).
+  2. Install BroadcastLog (Section 2).
+  3. Act on the result (Section 3). If confirmed, send the IT request (Section 6).
+
+Nothing in this document changes NDispWin.
+
+
+SECTION 0 - THE EVIDENCE
+------------------------
+ Freeze  Screen froze at  Frozen for  Machine was                       Gap to previous
+ 1       02:58:16.7       1132 s      idle (auto-stopped 10 min before) -
+ 2       04:50:16.8       1325 s      dispensing, mid-lot               112 min 0.1 s
+ 3       23:30:15.3         86 s      frm_Auto just reopened            10 x 112 min (-1.5 s)
+
+ Freeze start = first "UI WATCHDOG" line in the Debug log minus 5.1 s. This matches the photos of
+ the frozen screen clock (04:50:17 and 23:30:15).
+
+ NDispWin was restarted twice between these freezes, so nothing inside NDispWin can keep this
+ rhythm. Windows Group Policy refreshes every 90 min plus a random 0-30 min offset. The offset is
+ chosen once, and after that it repeats on a fixed cycle. On an office PC it was measured at every
+ 93.00 min (computer policy) and every 114.00 min (user policy), on time to within 0.3 s.
+ 112 min fits that pattern.
+
+
+SECTION 1 - CHECKS  (read-only, about 5 minutes)
+------------------------------------------------
+Open PowerShell as Administrator: Start > type "powershell" > right-click > Run as administrator.
+Type each command exactly and write the answers on the RECORD SHEET at the end of this section.
+
+1a. Is the 7 Sept setting still in place?
+      reg query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System" /v DisableBkGndGroupPolicy
+
+    Expected:   DisableBkGndGroupPolicy    REG_DWORD    0x1
+      0x1                         = setting in place
+      0x0                         = something set it to "Disabled" (a domain policy does this
+                                    when it overrides the local one)
+      "ERROR: ... unable to find" = setting not applied, or removed
+                                    (PowerShell shows this in red - that is normal, not a fault)
+
+1b. Refresh interval settings (normally NOT set):
+      reg query "HKLM\SOFTWARE\Policies\Microsoft\Windows\System" /v GroupPolicyRefreshTime
+      reg query "HKCU\Software\Policies\Microsoft\Windows\System" /v GroupPolicyRefreshTime
+
+    Expected: "unable to find" for both. Write down any value that is shown.
+    Note: the second line (HKCU) reads the settings of the account running PowerShell. If you
+    elevated with a different account from the one the operators log in with, run that line again
+    in a normal (not administrator) PowerShell under the operator account.
+
+1c. When was Windows last restarted?
+      (Get-CimInstance Win32_OperatingSystem).LastBootUpTime
+
+1d. Is Group Policy refreshing NOW? (last 3 days; saved to the Desktop)
+      Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='Microsoft-Windows-GroupPolicy'; StartTime=(Get-Date).AddDays(-3)} | Where-Object { $_.Id -in 1500,1501,1502,1503 } | Sort-Object TimeCreated | Format-Table TimeCreated, Id -AutoSize | Out-File "$env:USERPROFILE\Desktop\gp_events_recent.txt"
+
+    Open gp_events_recent.txt on the Desktop.
+      Setting WORKING:      events only at the restart time from 1c (and at logon)
+      Setting NOT working:  events repeating every 90-120 min at a FIXED spacing, for example
+                            (real output from an office PC where refresh is on):
+                              28/9/2026 9:52:06 AM  1500
+                              28/9/2026 11:25:08 AM 1500    <- 93 min later
+                              28/9/2026 12:58:04 PM 1500    <- 93 min later again
+    (1500/1502 = computer policy, 1501/1503 = user policy. They have separate timers, so there may
+     be two series with different spacings.)
+
+1e. Was Group Policy refreshing at the 23 Sept freezes? (saved to the Desktop)
+      Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='Microsoft-Windows-GroupPolicy'; StartTime=[datetime]'2026-09-22 20:00'; EndTime=[datetime]'2026-09-24 01:00'} | Where-Object { $_.Id -in 1500,1501,1502,1503 } | Sort-Object TimeCreated | Format-Table TimeCreated, Id -AutoSize | Out-File "$env:USERPROFILE\Desktop\gp_events_23Sep.txt"
+
+    If the explanation is right, there are events a few seconds after
+      23 Sept  02:58:17   04:50:17   23:30:15
+    and every ~112 min in between (around 06:42, 08:34, 10:26, 12:18, 14:10, 16:02, 17:54, 19:46,
+    21:38). If the file is empty and the screen shows "No events were found", the log no longer
+    goes back to 23 Sept. In that case 1d is the check that matters.
+
+1f. Which policy wins? (saved to the Desktop)
+      gpresult /scope computer /h "$env:USERPROFILE\Desktop\gp.html" /f
+
+    Open gp.html > Computer Details > Settings > Policies > Administrative Templates >
+    System/Group Policy > "Turn off background refresh of Group Policy":
+      Setting Enabled,  Winning GPO "Local Group Policy"  -> local setting is in effect
+      Setting Disabled, or Winning GPO = a domain name    -> domain policy overrides it
+      Not listed at all                                   -> local setting is not applied
+    Also write down any "Set Group Policy refresh interval ..." entry and its Winning GPO.
+
+RECORD SHEET
+  Computer name: ____________________     Date/time of check: ____________________
+  1a DisableBkGndGroupPolicy ............. 0x1 / 0x0 / not found
+  1b computer interval: ______   user interval: ______
+  1c last restart: ______________________
+  1d GP events repeating now? ............ YES every ____ min / NO (only at restart/logon)
+  1e GP events at 02:58 / 04:50 / 23:30 on 23 Sept? .... YES / NO / log too old
+  1f "Turn off background refresh": setting ________  winning GPO ______________________
+     "Refresh interval" entries: ____________________________________________
+
+
+SECTION 2 - INSTALL BROADCASTLOG  (2 minutes, same visit)
+---------------------------------------------------------
+Files are in the BroadcastLog folder next to this document.
+  1. Log on with the operators' account and open NDispWin first (so the logger gets the same
+     privilege level as NDispWin).
+  2. Double-click  BroadcastLog\TaskScheduler_Add.bat  and approve the Windows permission prompt.
+     Press Enter to accept the account it shows (the one logged on at the PC).
+  3. It copies the logger to C:\BroadcastLog, makes it start at every log on (ONE task only,
+     no time limit) and starts it now, minimised in the taskbar as
+     "Broadcast Logger - leave running". If it cannot write its log, it shows an error and does
+     not start.
+  4. Check its summary shows "Tasks that start BroadcastLog: 1" and "3-day time limit ... off".
+     Running it again is safe (it never adds a second task). To undo: TaskScheduler_Remove.bat.
+     Details, and a by-hand method if the .bat cannot be used: see
+     BroadcastLog\README.txt.
+  5. Leave it running. It only listens. It does not load, change or restart NDispWin.
+     Closing it asks for confirmation.
+
+  Log file: C:\BroadcastLog\BroadcastLog_yyyyMMdd.log  (one per day; open with Notepad)
+
+WHAT THE LOG LOOKS LIKE
+  2026-09-29 09:00:01.120  START              BroadcastLog running; watching process 'NDispWin-Osram'
+  2026-09-29 09:00:01.135  WM_POWERBROADCAST  DISPLAY ON
+  2026-09-29 09:00:02.010  TARGET             NDispWin-Osram STARTED (pid 4312)
+  2026-09-29 10:00:02.000  HEARTBEAT          alive; 0 broadcast(s) in the last hour
+  2026-09-29 10:47:17.402  WM_SETTINGCHANGE   section="Policy"  wParam=0x1
+
+  A freeze caused by one of these messages looks like this:
+  2026-09-29 12:39:17.388  WM_SETTINGCHANGE   section="Policy"  wParam=0x1
+  2026-09-29 12:39:22.512  TARGET             NDispWin-Osram UI HUNG
+
+WHAT EACH LINE MEANS
+  Status lines
+    START / STOP                    logger started / closed
+    HEARTBEAT                       once an hour; a missing hour means the logger was not running
+    TARGET ... STARTED / EXITED     NDispWin opened / closed (a restart shows EXITED then STARTED)
+    TARGET ... UI HUNG              NDispWin stopped responding; the real start was ~5 s EARLIER
+    TARGET ... UI responsive again  a stall that recovered on its own (usually a different cause)
+
+  CAN freeze NDispWin (proven in simulation)
+    WM_SETTINGCHANGE  section="Policy"       Group Policy refresh (wParam 0x1 computer, 0x0 user)
+    WM_SETTINGCHANGE  section="Environment"  an installer or update changed environment settings
+    WM_SETTINGCHANGE  any other section      some Windows setting changed
+    WM_DISPLAYCHANGE                         resolution change, monitor unplugged or reconnected,
+                                             remote session connect/disconnect
+    WM_SYSCOLORCHANGE / WM_THEMECHANGED      colour or theme change
+
+  Proven HARMLESS in simulation (logged for context)
+    WM_POWERBROADCAST (including DISPLAY OFF / DISPLAY ON), WM_WTSSESSION_CHANGE (lock, unlock,
+    remote connect), WM_TIMECHANGE (clock sync), WM_FONTCHANGE
+
+  Logged for context, not expected to freeze
+    WM_DEVICECHANGE, WM_DWMCOLORIZATIONCOLORCHANGED, WM_DWMCOMPOSITIONCHANGED, WM_PALETTECHANGED
+    (Exception: DISPLAY OFF followed at once by WM_DISPLAYCHANGE means the monitor dropped off when
+     it powered down. The WM_DISPLAYCHANGE is the dangerous part.)
+
+QUICK CONFIRMATION - NO FREEZE NEEDED
+  After about 4 hours of production, open the log and search (Ctrl+F) for   section="Policy"
+    lines every 90-120 min at a fixed spacing -> Group Policy is still refreshing (not in effect)
+    lines only right after a restart/logon    -> the setting works
+
+AFTER ANY FREEZE
+  1. Before restarting, take a photo of the screen with the clock visible.
+  2. In the BroadcastLog file, find "NDispWin-Osram UI HUNG". The freeze started ~5 s before it.
+  3. Look at the lines in the ~10 s before that start. A "CAN freeze" line there is the trigger.
+     No such line means a different cause. Send the logs anyway.
+  4. Send: that day's BroadcastLog_*.log, NDispWin Debug / Event / Process logs for that day,
+     and the photo.
+
+
+SECTION 3 - WHAT TO DO WITH THE RESULTS
+---------------------------------------
+ CASE A  1a = 0x1, 1f = "Local Group Policy" wins, 1d shows events only at restart/logon
+         -> The setting works and Group Policy is ruled out. Keep BroadcastLog running; the next
+            freeze will name its trigger. No IT action needed for Group Policy.
+
+ CASE B  1a = 0x0 or not found, OR 1f shows a domain policy winning, OR 1d/1e show events
+         repeating every 90-120 min
+         -> The setting is overridden. Send the IT request (Section 6) with the Desktop files.
+
+ CASE C  Case B, and IT cannot or will not change the domain policy
+         -> Use the local fallback (Section 5), but ONLY if gp.html shows the two
+            "Set Group Policy refresh interval" settings are NOT set by a domain policy.
+
+
+SECTION 4 - REGISTRY REFERENCE
+------------------------------
+Only ONE value was ever needed to stop background refresh: the first row, set on 7 Sept.
+Change these with gpedit.msc (the policy editor), NOT regedit, so they are stored as policy.
+
+ Policy in gpedit.msc                              Registry value it writes                         Wanted
+ -----------------------------------------------   ----------------------------------------------   ---------
+ Computer Configuration > Administrative           HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion   1
+ Templates > System > Group Policy >                 \Policies\System                               (Enabled)
+ "Turn off background refresh of Group Policy"       DisableBkGndGroupPolicy (DWORD)
+   - Covers computer AND user refresh. Needs a Windows RESTART to take effect.
+
+ Computer Configuration > ... > Group Policy >     HKLM\SOFTWARE\Policies\Microsoft\Windows\System  fallback
+ "Set Group Policy refresh interval for computers"   GroupPolicyRefreshTime (DWORD, minutes)        only:
+                                                     GroupPolicyRefreshTimeOffset (DWORD, minutes)  1440 / 0
+
+ User Configuration > ... > Group Policy >         HKCU\Software\Policies\Microsoft\Windows\System  fallback
+ "Set Group Policy refresh interval for users"       GroupPolicyRefreshTime                         only:
+                                                     GroupPolicyRefreshTimeOffset                   1440 / 0
+   - The two interval settings are IGNORED while the first setting is in effect.
+   - NEVER enter 0 minutes: 0 means "refresh every 7 seconds". The editor accepts up to 44640.
+
+Nothing else needs changing on the machine. The update, remote-support and display points in the
+IT request are about how IT schedules its work, not registry values on the machine.
+
+
+SECTION 5 - LOCAL FALLBACK  (Case C only)
+-----------------------------------------
+Do this at a planned stop with NDispWin CLOSED. gpupdate itself sends the Group Policy message
+that can freeze NDispWin.
+  1. Win+R > gpedit.msc
+  2. Computer Configuration > Administrative Templates > System > Group Policy >
+     "Set Group Policy refresh interval for computers" > Enabled > 1440 minutes, offset 0 > OK
+  3. User Configuration > Administrative Templates > System > Group Policy >
+     "Set Group Policy refresh interval for users" > Enabled > 1440 minutes, offset 0 > OK
+  4. cmd > gpupdate /force
+  5. Start NDispWin.
+Expected outcome: Group Policy refreshes about once a day instead of about 13 times a day.
+Check with 1d after 2 days: events should be about 24 h apart. This reduces the risk; it does not
+remove it.
+
+
+SECTION 6 - REQUEST TO IT  (copy and send; attach the Desktop files)
+--------------------------------------------------------------------
+ Subject: Stop background Group Policy refresh on production PC <computer name>
+
+ The dispenser software on this PC (a legacy .NET Windows Forms application) can freeze
+ permanently when Windows sends a "settings changed" message. On 23 Sept 2026 its screen froze
+ three times, at 02:58:17, 04:50:17 and 23:30:15. Each time it needed a restart, and at 04:50 it
+ froze in the middle of a production lot.
+
+ Those times fall exactly on a 112-minute cycle, which is the Group Policy background refresh
+ cycle (90 min + random offset). "Turn off background refresh of Group Policy" was enabled
+ locally on 7 Sept, but the refreshes continue, so we believe a domain GPO overrides it.
+ Attached: gpresult (gp.html) and Group Policy event lists.
+
+ Please:
+  1. Confirm which domain GPO controls Group Policy refresh for this computer.
+  2. Enable "Turn off background refresh of Group Policy" for this machine through a domain GPO
+     (for example one linked to an equipment OU, or filtered to this computer only). Restart it at
+     a planned stop. Policy still applies at every boot and logon, so security baselines still
+     arrive; changes just wait for the next restart.
+  3. If that is not allowed: set "Set Group Policy refresh interval for computers" and
+     "... for users" to 1440 minutes with offset 0 for this machine. That cuts about 13 refreshes
+     a day to 1.
+  4. Do not push gpupdate / Invoke-GPUpdate to this machine during production.
+  5. Deploy Windows Update, driver and software updates (WSUS/SCCM/Intune) only in a maintenance
+     window outside production, and exclude driver updates for this machine.
+  6. Hold remote-support sessions only during planned stops (connecting and disconnecting
+     changes the display settings).
+  7. Do not enforce wallpaper rotation, theme changes or display-off timeouts on this machine.
+
+
+SECTION 7 - WHAT TO EXPECT AFTER THE FIX
+----------------------------------------
+  - System log (check 1d): Group Policy events only at restart and logon.
+  - BroadcastLog: section="Policy" lines only right after a restart or logon.
+  - Freezes should drop clearly. All three on 23 Sept were on the Group Policy cycle.
+  - Not guaranteed zero. Windows updates and installers, display changes (monitor unplug or power,
+    remote sessions) and theme or colour changes send the same kind of message. Points 5-7 of
+    the IT request reduce these.
+  - The permanent fix is a small change inside NDispWin, so that these Windows messages no longer
+    wait on NDispWin's background threads. It has been designed and tested offline, but it is not
+    applied or deployed yet.
+  - If a freeze still happens, follow "AFTER ANY FREEZE" in Section 2.
+
+
+SECTION 8 - WHAT TO SEND BACK
+-----------------------------
+  - Desktop: gp_events_recent.txt, gp_events_23Sep.txt, gp.html
+  - The RECORD SHEET (a photo is fine)
+  - C:\BroadcastLog\BroadcastLog_*.log after a few days of running, and after any freeze
+  - NDispWin Debug / Event / Process logs for any freeze day, plus the screen photo
+==========================================================================================
