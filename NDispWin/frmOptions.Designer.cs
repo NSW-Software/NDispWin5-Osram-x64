@@ -127,6 +127,7 @@
             this.btnSave = new System.Windows.Forms.Button();
             this.btnJog = new System.Windows.Forms.Button();
             this.cbEnableWeightPurgePosition = new System.Windows.Forms.CheckBox();
+            this.cbEnableAlwaysCheckPanelList = new System.Windows.Forms.CheckBox();
             this.tcOptions.SuspendLayout();
             this.tpPreference.SuspendLayout();
             this.groupBox11.SuspendLayout();
@@ -1217,6 +1218,7 @@
             // tpAdvance
             // 
             this.tpAdvance.BackColor = System.Drawing.Color.Transparent;
+            this.tpAdvance.Controls.Add(this.cbEnableAlwaysCheckPanelList);
             this.tpAdvance.Controls.Add(this.cbEnableWeightPurgePosition);
             this.tpAdvance.Controls.Add(this.cbEnableSECSGEMConnectionChecking);
             this.tpAdvance.Controls.Add(this.cbEnableEventDebugLog);
@@ -1309,6 +1311,17 @@
             this.cbEnableWeightPurgePosition.Text = "Enable Weight Purge Position";
             this.cbEnableWeightPurgePosition.UseVisualStyleBackColor = true;
             this.cbEnableWeightPurgePosition.Click += new System.EventHandler(this.cbEnableWeightPurgePosition_Click);
+            // 
+            // cbEnableAlwaysCheckPanelList
+            // 
+            this.cbEnableAlwaysCheckPanelList.AutoSize = true;
+            this.cbEnableAlwaysCheckPanelList.Location = new System.Drawing.Point(6, 109);
+            this.cbEnableAlwaysCheckPanelList.Name = "cbEnableAlwaysCheckPanelList";
+            this.cbEnableAlwaysCheckPanelList.Size = new System.Drawing.Size(232, 22);
+            this.cbEnableAlwaysCheckPanelList.TabIndex = 229;
+            this.cbEnableAlwaysCheckPanelList.Text = "Enable Always Check Panel List";
+            this.cbEnableAlwaysCheckPanelList.UseVisualStyleBackColor = true;
+            this.cbEnableAlwaysCheckPanelList.Click += new System.EventHandler(this.cbEnableAlwaysCheckPanelList_Click);
             // 
             // frmOptions
             // 
@@ -1465,5 +1478,6 @@
         private System.Windows.Forms.Button button1;
         private System.Windows.Forms.CheckBox cbEnableSECSGEMConnectionChecking;
         private System.Windows.Forms.CheckBox cbEnableWeightPurgePosition;
+        private System.Windows.Forms.CheckBox cbEnableAlwaysCheckPanelList;
     }
 }

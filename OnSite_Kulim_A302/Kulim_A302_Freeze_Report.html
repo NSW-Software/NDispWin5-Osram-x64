@@ -463,7 +463,7 @@ public override void Post(SendOrPostCallback d, object state)
 <tr><td>1</td><td>Every second, switch background subscriptions to "call directly"</td><td><span class="pill r">froze</span> when dialogs opened and closed within one second</td><td>A once-a-second check leaves a gap</td></tr>
 <tr><td>2</td><td>+ checkpoint 1, before each broadcast</td><td>All four short scenarios passed; 60 min: no freeze, but 5 pauses of 2&ndash;3.8 s and 1 error</td><td>Stack traces showed one broadcast raises two events with separate lists</td></tr>
 <tr><td>3</td><td>+ checkpoint 2, inside each event</td><td>20 min floods: 0 pauses; 60 min: 0 pauses, but the error recurred twice</td><td>Calling directly touches dialog controls from the wrong thread</td></tr>
-<tr><td>4 (final)</td><td>"Drop off, don't wait" instead of "call directly"</td><td>All four short scenarios passed; 20 min floods passed, 0 errors; 60 min: see section 6</td><td>&ndash;</td></tr>
+<tr><td>4 (final)</td><td>"Drop off, don't wait" instead of "call directly"</td><td><span class="pill t">passed</span> all four short scenarios; 20 min floods and 60 min: 0 pauses, 0 errors</td><td>&ndash;</td></tr>
 </tbody></table></div>
 </section>
 
@@ -493,7 +493,7 @@ public override void Post(SendOrPostCallback d, object state)
 <text class="free" x="261" y="198" dominant-baseline="central">0.20 s, 0 errors</text>
 <text class="free" x="40" y="248" dominant-baseline="central">A-2: soak, 60 min</text>
 <rect class="t" x="250" y="236" width="3" height="24" rx="1" stroke-width="0.8"/>
-<text class="free" x="261" y="248" dominant-baseline="central">0.20 s, 0 errors at 28 of 60 min (running)</text>
+<text class="free" x="261" y="248" dominant-baseline="central">0.20 s, 0 errors, 3,052 dialogs</text>
 </svg></div>
 <figcaption><b>Figure 8.</b> Longest time the screen thread was stuck, final version of A-2. Bars to scale; the A-2 bars are drawn at the minimum visible width. Without the fix, the soak stalls only ended because the test threads came back to open another dialog; a dispense thread that never shows another dialog would never release the screen.</figcaption>
 </figure>
@@ -508,9 +508,9 @@ public override void Post(SendOrPostCallback d, object state)
 <tr><td>Soak, 60 min</td><td>3</td><td class="num">5,503</td><td class="num">3,050</td><td class="num">0.22 s</td><td class="num">0</td><td class="num">2</td></tr>
 <tr><td>Trap test, 4 scenarios</td><td>4 (final)</td><td class="num">30 s floods</td><td class="num">5&ndash;60</td><td class="num">0.1 s</td><td class="num">0</td><td class="num">0</td></tr>
 <tr><td>Soak, 20 min floods</td><td>4 (final)</td><td class="num">6,207</td><td class="num">1,032</td><td class="num">0.20 s</td><td class="num">0</td><td class="num">0</td></tr>
-<tr><td>Soak, 60 min</td><td>4 (final)</td><td colspan="5" class="status">running at the time of writing; 0.20 s worst and 0 errors at 28 min</td></tr>
+<tr><td>Soak, 60 min</td><td>4 (final)</td><td class="num">5,510</td><td class="num">3,052</td><td class="num">0.20 s</td><td class="num">0</td><td class="num">0</td></tr>
 </tbody></table></div>
-<p class="col small">In every guarded run memory stayed flat (about 73 to 78 MB), no subscription was left waiting on a live background thread, and the screen thread's own subscriptions were untouched. 180 accelerated Group Policy cycles in one hour equal about 14 days of field refreshes.</p>
+<p class="col small">The final 60-minute run also had 170 threads that showed a dialog and exited, and A-2 rerouted 5,865 subscriptions without one stop of 1 s or more. In every guarded run memory stayed flat (about 73 to 78 MB), no subscription was left waiting on a live background thread, and the screen thread's own subscriptions were untouched. 180 accelerated Group Policy cycles in one hour equal about 14 days of field refreshes.</p>
 
 <h3>6.3 What testing cannot show</h3>
 <ul class="col">

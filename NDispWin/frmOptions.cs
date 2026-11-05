@@ -110,6 +110,7 @@ namespace NDispWin
             cbEnableEventDebugLog.Checked = GDefineN.EnableEventDebugLog;
             cbEnableSECSGEMConnectionChecking.Checked = GDefineN.EnableSECSGEMConnectionChecking;
             cbEnableWeightPurgePosition.Checked = GDefineN.EnableWeightPurgePosition;
+            cbEnableAlwaysCheckPanelList.Checked = GDefineN.EnableAlwaysCheckPanelList;
         }
 
         private void cbox_CustomerList_SelectionChangeCommitted(object sender, EventArgs e)
@@ -606,6 +607,15 @@ namespace NDispWin
         private void cbEnableWeightPurgePosition_Click(object sender, EventArgs e)
         {
             GDefineN.EnableWeightPurgePosition = !GDefineN.EnableWeightPurgePosition;
+            UpdateDisplay();
+        }
+
+        private void cbEnableAlwaysCheckPanelList_Click(object sender, EventArgs e)
+        {
+            GDefineN.EnableAlwaysCheckPanelList = !GDefineN.EnableAlwaysCheckPanelList;
+            //Saved now, not at exit: if this is being switched off because of a problem, it must
+            //stay off even when the software then has to be killed.
+            GDefineN.Save();
             UpdateDisplay();
         }
     }

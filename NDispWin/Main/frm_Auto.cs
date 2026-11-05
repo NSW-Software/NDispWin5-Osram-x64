@@ -219,7 +219,8 @@ namespace NDispWin
                         //and each copy did its own blocking read. That runaway is what froze the
                         //screen while the hardware kept running (785.9 s on 2026-08-14).
                         //The lot file is written when the lot is created and does not change while
-                        //the lot runs, so it is now read ONCE from btn_LotInfo_Click. Do not
+                        //the lot runs, so it is now read ONCE from btn_LotInfo_Click, or by the
+                        //IccReader task below when the Advance option is on. Do not
                         //reinstate a poll here.
                     }catch(Exception ex)
                     {
@@ -229,6 +230,55 @@ namespace NDispWin
                     {
                         //GLog.WriteDebugLog("DoorCheck End");
                         Thread.Sleep(1000);
+                    }
+                }
+            });
+
+            var IccReader = Task.Run(() =>
+            {
+                string lastKey = null;
+                while (BGTask)
+                {
+                    try
+                    {
+                        //Off by default (Options > Advance): the panel list is then read once at
+                        //lot start, by btn_LotInfo_Click.
+                        //Handle check: this task starts before the form has a handle, and
+                        //SafeBeginInvoke drops the post until it does.
+                        if (GDefineN.EnableAlwaysCheckPanelList && IsHandleCreated && LotInfo2.LotActive &&
+                            TaskDisp.VolumeOfst_Protocol == TaskDisp.EVolumeOfstProtocol.OSRAM_ICC)
+                        {
+                            //In-memory check only: the lot changed, or a panel entered Pass1/Pass2
+                            //(Execute inserts the newest tile at index 0). Count can't be used:
+                            //the pass files keep only 100 entries.
+                            string key = $"{LotInfo2.LotNumber}|{OsramICC.Pass1.PanelIDs.FirstOrDefault()}|{OsramICC.Pass2.PanelIDs.FirstOrDefault()}";
+                            if (key != lastKey)
+                            {
+                                //One read per change, success or not, so a missing lot file
+                                //cannot flood the log; it is retried at the next change.
+                                lastKey = key;
+                                //WAN share, no timeout: a slow read blocks only this task.
+                                //What gets posted is the in-memory render, a few ms.
+                                if (OsramICC.ReadLotFile($"{TaskDisp.OsramICC_LotPath}\\{LotInfo2.LotNumber}.txt"))
+                                {
+                                    SafeBeginInvoke(() =>
+                                    {
+                                        //Set before the render's RowCount = 10: with the new-row
+                                        //placeholder still on, that gives only 9 real rows.
+                                        dgvPanelList.AllowUserToAddRows = false;
+                                        Render_OsramICCPanelID();
+                                    });
+                                }
+                            }
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        GLog.WriteDebugLog($"IccReader Exception: {ex}");
+                    }
+                    finally
+                    {
+                        Thread.Sleep(5000);
                     }
                 }
             });
@@ -1141,7 +1191,8 @@ namespace NDispWin
                         //Note: this is one blocking WAN read on the UI thread. Bounded to a single
                         //read per lot rather than a self-amplifying queue, but a dead share will
                         //still hold the UI here for the length of one read.
-                        if (LotInfo2.LotActive) Refresh_OsramICCPanelID();
+                        //With the Advance option on, the IccReader task reads it instead.
+                        if (LotInfo2.LotActive && !GDefineN.EnableAlwaysCheckPanelList) Refresh_OsramICCPanelID();
                         break;
                     }
                 default:
@@ -1706,6 +1757,12 @@ namespace NDispWin
 
             OsramICC.ReadLotFile(lotFile);
 
+            Render_OsramICCPanelID();
+        }
+
+        //UI thread only.
+        private void Render_OsramICCPanelID()
+        {
             if (OsramICC.OsramICC_LotInfo.Count != 50) return;
 
             dgvPanelList.ColumnCount = 5;

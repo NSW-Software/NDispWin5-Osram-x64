@@ -14,6 +14,19 @@ OsKm
 8.	Volume become higher after material refill 
 9.	Frequency of software hang very high. Camera Offset, select units layout, key parameter…  
 
+
+ver 6.1.9.48 RS - 20261105 [improve]
+frmOptions
+> Add Advance option "Enable Always Check Panel List" (default off, saved on click)
+
+GDefine
+> Add EnableAlwaysCheckPanelList to [Advance] in AppData.dta
+
+frmAuto
+> Add IccReader task: when the option is on, re-read the panel list off the UI thread on lot/panel change
+> Split Refresh_OsramICCPanelID into read + Render_OsramICCPanelID
+> Skip the lot-start UI-thread read when the option is on
+
 ver 6.1.9.47 RS - 20261019 [fix] 
 GControl.cs 
 > Add SysEventsGuard (A-2) to stop UI freeze on Windows settings broadcasts
