@@ -198,6 +198,7 @@ namespace NDispWin
                 case TaskDispCtrl.EDispFunc.RecycleBarrelF:
                 case TaskDispCtrl.EDispFunc.RecycleBarrel5S:
                 case TaskDispCtrl.EDispFunc.RecycleNeedle:
+                case TaskDispCtrl.EDispFunc.DoBrush:
                     lbl_Time.Visible = false;
                     lbl_Wait.Visible = false;
                     lbl_Count.Visible = true;

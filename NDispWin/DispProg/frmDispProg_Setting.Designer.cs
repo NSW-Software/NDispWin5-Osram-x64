@@ -172,6 +172,8 @@
             this.label35 = new System.Windows.Forms.Label();
             this.lblOnStartPurgeCount = new System.Windows.Forms.Label();
             this.lblOnStartPurgeStageCount = new System.Windows.Forms.Label();
+            this.lblOnStartBrushCount = new System.Windows.Forms.Label();
+            this.label66 = new System.Windows.Forms.Label();
             this.groupBox7 = new System.Windows.Forms.GroupBox();
             this.lblClstr2ZOfst_ = new System.Windows.Forms.Label();
             this.lblClstr2ZOfst = new System.Windows.Forms.Label();
@@ -1666,6 +1668,8 @@
             this.groupBox5.Controls.Add(this.label35);
             this.groupBox5.Controls.Add(this.lblOnStartPurgeCount);
             this.groupBox5.Controls.Add(this.lblOnStartPurgeStageCount);
+            this.groupBox5.Controls.Add(this.lblOnStartBrushCount);
+            this.groupBox5.Controls.Add(this.label66);
             this.groupBox5.Location = new System.Drawing.Point(314, 146);
             this.groupBox5.Name = "groupBox5";
             this.groupBox5.Padding = new System.Windows.Forms.Padding(3, 3, 3, 0);
@@ -1911,6 +1915,29 @@
             this.lblOnStartPurgeStageCount.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
             this.lblOnStartPurgeStageCount.Click += new System.EventHandler(this.lbl_OnStartPurgeStageCount_Click);
             // 
+            // lblOnStartBrushCount
+            //
+            this.lblOnStartBrushCount.BackColor = System.Drawing.Color.White;
+            this.lblOnStartBrushCount.BorderStyle = System.Windows.Forms.BorderStyle.Fixed3D;
+            this.lblOnStartBrushCount.Location = new System.Drawing.Point(227, 298);
+            this.lblOnStartBrushCount.Margin = new System.Windows.Forms.Padding(2);
+            this.lblOnStartBrushCount.Name = "lblOnStartBrushCount";
+            this.lblOnStartBrushCount.Size = new System.Drawing.Size(70, 23);
+            this.lblOnStartBrushCount.TabIndex = 230;
+            this.lblOnStartBrushCount.Text = "0";
+            this.lblOnStartBrushCount.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
+            this.lblOnStartBrushCount.Click += new System.EventHandler(this.lblOnStartBrushCount_Click);
+            //
+            // label66
+            //
+            this.label66.Location = new System.Drawing.Point(152, 298);
+            this.label66.Margin = new System.Windows.Forms.Padding(2);
+            this.label66.Name = "label66";
+            this.label66.Size = new System.Drawing.Size(71, 23);
+            this.label66.TabIndex = 231;
+            this.label66.Text = "Brush";
+            this.label66.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
+            //
             // groupBox7
             // 
             this.groupBox7.AutoSize = true;
@@ -2216,6 +2243,8 @@
         private System.Windows.Forms.Label label35;
         private System.Windows.Forms.Label lblOnStartPurgeCount;
         private System.Windows.Forms.Label lblOnStartPurgeStageCount;
+        private System.Windows.Forms.Label lblOnStartBrushCount;
+        private System.Windows.Forms.Label label66;
         private System.Windows.Forms.ComboBox cbxEvent;
         private System.Windows.Forms.Label label31;
         private System.Windows.Forms.Label lblOnStartPurgePostVac;

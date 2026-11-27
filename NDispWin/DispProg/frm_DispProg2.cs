@@ -801,6 +801,7 @@ namespace NDispWin
                         }
                     #endregion
                     case DispProg.ECmd.WIPE_STAGE:
+                    case DispProg.ECmd.BRUSH:
                         #region
                         Cmd = Indent + Enum.GetName(typeof(DispProg.ECmd), CmdLine.Line[i].Cmd);
                         if (CmdLine.Line[i].Cond[0] > 0)
@@ -812,6 +813,8 @@ namespace NDispWin
                             Para = Para + "Count " + CmdLine.Line[i].IPara[2].ToString();
                         if (CmdLine.Line[i].Cmd == DispProg.ECmd.PP_RECYCLE_B)
                             Para = Para + ", " + "Method " + ((TaskDisp.ERecycleMethod)CmdLine.Line[i].IPara[3]).ToString();
+                        if (CmdLine.Line[i].Cmd == DispProg.ECmd.BRUSH)
+                            Para = Para + "Count " + (CmdLine.Line[i].IPara[2] == 0 ? "(Auto) " + TaskDisp.Brush.Count.ToString() : CmdLine.Line[i].IPara[2].ToString());
                         break;
                     #endregion
                     case DispProg.ECmd.PURGE_DOT:
@@ -2412,6 +2415,7 @@ namespace NDispWin
                                     }
                                 #endregion
                                 case DispProg.ECmd.WIPE_STAGE:
+                                case DispProg.ECmd.BRUSH:
                                 case DispProg.ECmd.PP_FILL:
                                 case DispProg.ECmd.PP_CLEANFILL:
                                 case DispProg.ECmd.PP_RECYCLE_B:
@@ -3120,7 +3124,7 @@ namespace NDispWin
         #endregion
 
         #region Function
-        ToolStripItem[] tsmi_Items = new ToolStripItem[30];
+        ToolStripItem[] tsmi_Items = new ToolStripItem[32];
         ToolStripItem tsmi_Setting = new ToolStripMenuItem();
         private void RefreshFunction()
         {
@@ -3214,6 +3218,9 @@ namespace NDispWin
             SetProp(ref tsmi_Items[28], "Unload", "tsmi_MHS_Unload", (int)DispProgUI.EFunction.MHS_Unload, tsbtn_MHS_Unload_Click);
 
             SetProp(ref tsmi_Items[29], "Mon Cam", "tsmi_MonCam", (int)DispProgUI.EFunction.MonCamera, tsbtn_MonCamera_Click);
+
+            SetProp(ref tsmi_Items[30], "BrushA", "tsmi_BrushA", (int)DispProgUI.EFunction.BrushA, tsbtn_BrushA_Click);
+            SetProp(ref tsmi_Items[31], "BrushB", "tsmi_BrushB", (int)DispProgUI.EFunction.BrushB, tsbtn_BrushB_Click);
 
             SetProp(ref tsmi_Setting, "Setting", "Setting", 0, tsmi_CommandSelect_Click);
             tsmi_Setting.DisplayStyle = ToolStripItemDisplayStyle.Text;
@@ -3359,6 +3366,40 @@ namespace NDispWin
                 FormDisable();
                 await Task.Run(() =>
                 TaskDisp.WipeStage.Execute(false, true)
+                );
+            }
+            finally
+            {
+                DefineSafety.DoorLock = false;
+                FormEnable();
+            }
+        }
+        private async void tsbtn_BrushA_Click(object sender, EventArgs e)
+        {
+            if (!DefineSafety.DoorCheck_Disp(true)) return;
+            DefineSafety.DoorLock = true;
+            try
+            {
+                FormDisable();
+                await Task.Run(() =>
+                TaskDisp.Brush.Execute(true, false)
+                );
+            }
+            finally
+            {
+                DefineSafety.DoorLock = false;
+                FormEnable();
+            }
+        }
+        private async void tsbtn_BrushB_Click(object sender, EventArgs e)
+        {
+            if (!DefineSafety.DoorCheck_Disp(true)) return;
+            DefineSafety.DoorLock = true;
+            try
+            {
+                FormDisable();
+                await Task.Run(() =>
+                TaskDisp.Brush.Execute(false, true)
                 );
             }
             finally

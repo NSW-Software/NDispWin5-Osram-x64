@@ -711,6 +711,271 @@ namespace NDispWin
         }
     }
 
+    internal class FuncBrush
+    {
+        public const int MAX_PASS = 3;
+
+        public TPos3 LineStart = new TPos3();//head1 needle XY, absolute
+        public TPos3[] Pass = new TPos3[MAX_PASS] { new TPos3(0, 0, 0), new TPos3(0, 0, 0), new TPos3(0, 0, 0) };//0,0 - unused
+        public TPos3 LineEnd = new TPos3();
+        public double BrushHeightOffset = 15;//relative height from TouchZ, needle tip touches bristles
+        public double Depth = 0;//extra travel into the bristles, below BrushHeightOffset
+        public double LiftHeight = 3;//mm above brush Z between wipes, Z up is +ve
+        public double Speed = 20;//mm/s
+        public double Accel = 1000;//follow WipeStage SetMotionParamGXY(10, WipeSpeed, 1000)
+        public int Count = 1;//one direction runs, used by manual buttons and Count 0 callers, follow Needle_Clean_Count
+
+        public void SaveSetup()
+        {
+            string Filename = GDefine.SetupPath + "\\Brush.Setup.ini";
+
+            NUtils.IniFile Inifile = new NUtils.IniFile(Filename);
+
+            Inifile.WriteDouble("LineStart", "X", LineStart.X);
+            Inifile.WriteDouble("LineStart", "Y", LineStart.Y);
+            for (int i = 0; i < MAX_PASS; i++)
+            {
+                Inifile.WriteDouble("Pass_" + i.ToString(), "X", Pass[i].X);
+                Inifile.WriteDouble("Pass_" + i.ToString(), "Y", Pass[i].Y);
+            }
+            Inifile.WriteDouble("LineEnd", "X", LineEnd.X);
+            Inifile.WriteDouble("LineEnd", "Y", LineEnd.Y);
+
+            Inifile.WriteDouble("Setting", "BrushHeightOffset", BrushHeightOffset);
+            Inifile.WriteDouble("Setting", "Depth", Depth);
+            Inifile.WriteDouble("Setting", "LiftHeight", LiftHeight);
+            Inifile.WriteDouble("Setting", "Speed", Speed);
+            Inifile.WriteDouble("Setting", "Accel", Accel);
+            Inifile.WriteInteger("Setting", "Count", Count);
+        }
+        public void LoadSetup()
+        {
+            string Filename = GDefine.SetupPath + "\\Brush.Setup.ini";
+
+            NUtils.IniFile Inifile = new NUtils.IniFile(Filename);
+
+            LineStart.X = Inifile.ReadDouble("LineStart", "X", 0);
+            LineStart.Y = Inifile.ReadDouble("LineStart", "Y", 0);
+            for (int i = 0; i < MAX_PASS; i++)
+            {
+                Pass[i].X = Inifile.ReadDouble("Pass_" + i.ToString(), "X", 0);
+                Pass[i].Y = Inifile.ReadDouble("Pass_" + i.ToString(), "Y", 0);
+            }
+            LineEnd.X = Inifile.ReadDouble("LineEnd", "X", 0);
+            LineEnd.Y = Inifile.ReadDouble("LineEnd", "Y", 0);
+
+            BrushHeightOffset = Inifile.ReadDouble("Setting", "BrushHeightOffset", 15);
+            Depth = Inifile.ReadDouble("Setting", "Depth", 0);
+            LiftHeight = Inifile.ReadDouble("Setting", "LiftHeight", 3);
+            Speed = Inifile.ReadDouble("Setting", "Speed", 20);
+            Accel = Inifile.ReadDouble("Setting", "Accel", 1000);
+            Count = Inifile.ReadInteger("Setting", "Count", 1);
+        }
+
+        private List<double[]> LineSegments()//forward relative XY, Start > Pass 1..3 > End
+        {
+            List<TPos3> Pt = new List<TPos3>();
+            Pt.Add(LineStart);
+            for (int i = 0; i < MAX_PASS; i++)
+            {
+                if (Pass[i].X == 0 && Pass[i].Y == 0) continue;//unused pass point, skip (Wipe Stage breaks instead)
+                Pt.Add(Pass[i]);
+            }
+            Pt.Add(LineEnd);
+
+            List<double[]> Seg = new List<double[]>();
+            for (int i = 1; i < Pt.Count; i++)
+            {
+                double dX = Pt[i].X - Pt[i - 1].X;
+                double dY = Pt[i].Y - Pt[i - 1].Y;
+                //skip duplicate point here, PathAddCmd drops a zero move and the last segment would lose Blend = false
+                if (Math.Abs(dX) < 0.001 && Math.Abs(dY) < 0.001) continue;
+                Seg.Add(new double[2] { dX, dY });
+            }
+            return Seg;
+        }
+
+        private bool StopRequested()//stop, pause, error or door open
+        {
+            return (GDefine.Status == EStatus.ErrorInit) ||
+                (GDefine.Status == EStatus.Stop) ||
+                (GDefine.Status == EStatus.Unknown) ||
+                (DispProg.Script[0].IsBusy && !DispProg.Script[0].IsRunning) ||
+                !DefineSafety.DoorCheck_Disp(false);
+        }
+
+        private bool MoveZ(bool HeadB, double Z)//absolute Z of head A or B, wait
+        {
+            if (HeadB)
+            {
+                if (!TaskGantry.SetMotionParamGZ2()) return false;
+                if (!TaskGantry.MovePtpAbs(TaskGantry.GZ2Axis, Z)) return false;
+                if (!TaskGantry.WaitGZ2()) return false;
+            }
+            else
+            {
+                if (!TaskGantry.SetMotionParamGZ()) return false;
+                if (!TaskGantry.MovePtpAbs(TaskGantry.GZAxis, Z)) return false;
+                if (!TaskGantry.WaitGZ()) return false;
+            }
+            return true;
+        }
+
+        private bool RunWipes(bool HeadB, double BrushZ, List<double[]> Seg, int WipeCount)//needle already at brush Z over Line Start
+        {
+            double X = HeadB ? LineStart.X - TaskDisp.Head2_DefDistX : LineStart.X;
+
+            for (int w = 0; w < WipeCount; w++)
+            {
+                if (w > 0)
+                {
+                    if (!GDefine.SysOffline && StopRequested())
+                    {
+                        if (!DefineSafety.DoorCheck_Disp(false)) DefineSafety.DoorCheck_Disp(true);
+                        return false;
+                    }
+
+                    //lift out of the bristles, return to Line Start in the air, down again, Z never moves while XY moves
+                    if (!MoveZ(HeadB, BrushZ + LiftHeight)) return false;
+                    if (!TaskGantry.SetMotionParamGXY()) return false;
+                    if (!TaskGantry.MoveAbsGXY(X, LineStart.Y, true)) return false;
+                    if (!MoveZ(HeadB, BrushZ)) return false;
+                }
+
+                if (!RunStroke(Seg)) return false;
+            }
+            return true;
+        }
+
+        private bool RunStroke(List<double[]> Seg)//one wipe Start to End, one blended XY path, Z stays at brush height
+        {
+            if (GDefine.SysOffline) return true;
+
+            CControl2.TAxis[] Axis = new CControl2.TAxis[] { TaskGantry.GXAxis, TaskGantry.GYAxis, TaskGantry.GZAxis, TaskGantry.GZ2Axis };
+
+            try
+            {
+                CommonControl.P1245.PathFree(Axis);
+                CommonControl.P1245.SetAccel(Axis, Accel);
+
+                for (int i = 0; i < Seg.Count; i++)
+                {
+                    //Z rel is 0, needle never moves up or down while XY moves
+                    CommonControl.P1245.PathAddCmd(Axis, CControl2.EPath_MoveCmd.Rel4DDirect, i < Seg.Count - 1, Speed, 0, new double[4] { Seg[i][0], Seg[i][1], 0, 0 }, null);
+                }
+
+                //Add dummy move as TP_Shot if P1285 rejects the path
+                //double[] RelRetDist = new double[4] { 0, 0, 0.000001, 0.000001 };
+                //double[] RelDummyPos = new double[4] { 0, 0, 0.000001, 0.000001 };
+                //CommonControl.P1245.PathAddCmd(Axis, CControl2.EPath_MoveCmd.Rel4DDirect, false, 1, 1, RelRetDist, RelDummyPos);
+
+                CommonControl.P1245.PathEnd(Axis);
+                CommonControl.P1245.PathMove(Axis);
+
+                while (CommonControl.P1245.AxisBusy(Axis))
+                {
+                    //Stop, Pause, error or door open - decelerate path and wait XY stop, caller moves Z up
+                    if (StopRequested())
+                    {
+                        CommonControl.P1245.PathStopDec(Axis);
+                        TaskGantry.WaitGXY();
+                        if (!DefineSafety.DoorCheck_Disp(false)) DefineSafety.DoorCheck_Disp(true);
+                        return false;
+                    }
+                    Thread.Sleep(2);
+                }
+            }
+            catch (Exception Ex)
+            {
+                try
+                {
+                    CommonControl.P1245.PathStopDec(Axis);
+                    TaskGantry.WaitGXY();
+                }
+                catch { };
+                Msg MsgBox = new Msg();
+                MsgBox.Show(Messages.UNKNOWN_EX_ERR, MethodBase.GetCurrentMethod().Name.ToString() + '\r' + Ex.Message.ToString());
+                return false;
+            }
+
+            if (!TaskGantry.WaitGXY()) return false;
+            return true;
+        }
+
+        internal bool Execute(bool HeadA, bool HeadB, int CountOverride = 0)//return true if complete, CountOverride 0 - use Count
+        {
+            if (!HeadA && !HeadB) return true;//nothing to do, callers pass both heads in one call
+
+            if ((LineStart.X == 0 && LineStart.Y == 0) || (LineEnd.X == 0 && LineEnd.Y == 0))
+            {
+                MessageBox.Show("Brush fail. Line Start/End not setup.");
+                return false;
+            }
+
+            int i_Count = CountOverride > 0 ? CountOverride : Count;
+            if (i_Count <= 0) return true;
+
+            List<double[]> Seg = LineSegments();
+            if (Seg.Count == 0)
+            {
+                MessageBox.Show("Brush fail. Line has no length.");
+                return false;
+            }
+
+            if (LiftHeight <= Depth)
+            {
+                MessageBox.Show("Brush fail. Lift Height must be above Depth.");
+                return false;
+            }
+
+            if (HeadB && GDefine.GantryConfig != GDefine.EGantryConfig.XY_ZX2Y2_Z2) return false;
+
+            Event.BRUSH_NEEDLE.Set("Count", i_Count.ToString());
+            GDefine.Status = EStatus.Busy;
+
+            if (!TaskDisp.TaskMoveGZZ2Up()) goto _Error;
+
+            if (GDefine.GantryConfig == GDefine.EGantryConfig.XY_ZX2Y2_Z2)
+            {
+                if (!TaskGantry.SetMotionParamGX2Y2()) goto _Error;
+                if (!TaskGantry.MoveAbsGX2Y2(TaskDisp.Head2_DefPos.X, TaskDisp.Head2_DefPos.Y)) goto _Error;
+            }
+
+            if (HeadA)
+            {
+                if (!TaskGantry.SetMotionParamGXY()) goto _Error;
+                if (!TaskGantry.MoveAbsGXY(LineStart.X, LineStart.Y)) goto _Error;
+
+                double d_BrushZ = TaskDisp.Head_ZSensor_RefPosZ[0] + BrushHeightOffset - Depth;//Z down is -ve
+                if (!MoveZ(false, d_BrushZ)) goto _Error;
+
+                if (!RunWipes(false, d_BrushZ, Seg, i_Count)) goto _Error;
+
+                if (!TaskDisp.TaskMoveGZZ2Up()) goto _Error;
+            }
+
+            if (HeadB)
+            {
+                if (!TaskGantry.SetMotionParamGXY()) goto _Error;
+                if (!TaskGantry.MoveAbsGXY(LineStart.X - TaskDisp.Head2_DefDistX, LineStart.Y, true)) goto _Error;
+
+                double d_BrushZ = TaskDisp.Head_ZSensor_RefPosZ[1] + BrushHeightOffset - Depth;//Z down is -ve
+                if (!MoveZ(true, d_BrushZ)) goto _Error;
+
+                if (!RunWipes(true, d_BrushZ, Seg, i_Count)) goto _Error;
+            }
+
+            if (!TaskDisp.TaskMoveGZZ2Up()) goto _Error;
+
+            GDefine.Status = EStatus.Ready;
+            return true;
+        _Error:
+            TaskDisp.TaskMoveGZZ2Up();
+            if (GDefine.Status != EStatus.ErrorInit) GDefine.Status = EStatus.Stop;
+            return false;
+        }
+    }
+
     internal static class TaskDisp
     {
         public const int MAX_HEADCOUNT = 2;//maximun no of heads
@@ -1436,6 +1701,7 @@ namespace NDispWin
             Pump.Action.Load();
             PurgeStage.LoadSetup();
             WipeStage.LoadSetup();
+            Brush.LoadSetup();
 
             if (VolumeOfst_Protocol == TaskDisp.EVolumeOfstProtocol.OSRAM_SCC)
             {
@@ -1737,6 +2003,7 @@ namespace NDispWin
             TaskDispCtrl.DispFuncs.Save();
             PurgeStage.SaveSetup();
             WipeStage.SaveSetup();
+            Brush.SaveSetup();
 
             if (VolumeOfst_Protocol == TaskDisp.EVolumeOfstProtocol.OSRAM_SCC) OsramSCC.SaveSetup();
         }
@@ -9719,6 +9986,7 @@ namespace NDispWin
         }
         public static FuncPurgeStage PurgeStage = new FuncPurgeStage();
         public static FuncWipeStage WipeStage = new FuncWipeStage();
+        public static FuncBrush Brush = new FuncBrush();
     }
 
     public class FPressCtrl

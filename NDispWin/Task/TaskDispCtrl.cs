@@ -24,6 +24,7 @@ namespace NDispWin
 
             DoClean = 30,
             DoPurge = 31,
+            DoBrush = 32,
 
             CleanFill = 40,
             RecycleBarrelF = 41,
@@ -113,6 +114,11 @@ namespace NDispWin
                                 {
                                     if (!TaskDisp.TaskPurgeNeedle(b_Head1, b_Head2, true, true, Funcs[i].Time, Funcs[i].Wait, Funcs[i].Count, Funcs[i].PostVacTime)) return false;
                                 }
+                                break;
+                            #endregion
+                            case EDispFunc.DoBrush:
+                                #region
+                                if (!TaskDisp.Brush.Execute(b_Head1, b_Head2, Funcs[i].Count)) return false;
                                 break;
                             #endregion
                             case EDispFunc.GoPMaint:
@@ -334,6 +340,13 @@ namespace NDispWin
                             return s + " " + "(Auto)";
                         else
                             return s + " " + Func.Time.ToString() + "ms + " + Func.Wait.ToString() + "ms " + "x" + Func.Count.ToString();
+                    }
+                case TaskDispCtrl.EDispFunc.DoBrush:
+                    {
+                        if (Func.Count == 0)
+                            return s + " " + "(Auto)";
+                        else
+                            return s + " " + "x" + Func.Count.ToString();
                     }
                 case TaskDispCtrl.EDispFunc.CleanFill:
                 case TaskDispCtrl.EDispFunc.RecycleBarrelF:

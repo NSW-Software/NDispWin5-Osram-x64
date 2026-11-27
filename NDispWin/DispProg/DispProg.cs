@@ -486,6 +486,7 @@ namespace NDispWin
 
             PURGE_STAGE = 515,
             WIPE_STAGE = 516,
+            BRUSH = 517,//IPara[2] Count, 0 - use Brush setup Count
 
             GO_PMAINT = 520,
             GO_MMAINT = 521,
@@ -773,6 +774,7 @@ namespace NDispWin
             public static int[] CleanPostVac => PurgeRecipe ? PurgeProfileRecipe.CleanPostVac : Enumerable.Range(0, PurgeProfileRecipe.CleanPostVac.Length).Select(x => TaskDisp.Needle_Clean_PostVacTime).ToArray();//0 - follow common
 
             public static int[] PurgeStageCount => PurgeRecipe ? PurgeProfileRecipe.PurgeStageCount : Enumerable.Range(0, PurgeProfileRecipe.PurgeStageCount.Length).Select(x => DispProg.PurgeStage.Count).ToArray();//0 - follow common
+            public static int[] BrushCount => PurgeRecipe ? PurgeProfileRecipe.BrushCount : Enumerable.Range(0, PurgeProfileRecipe.BrushCount.Length).Select(x => TaskDisp.Brush.Count).ToArray();//0 - disabled
 
             public static bool PurgeRecipe = true;
         }
@@ -791,6 +793,7 @@ namespace NDispWin
             public int[] CleanPostVac = new int[10] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };//0 - follow common
 
             public int[] PurgeStageCount = new int[10] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+            public int[] BrushCount = new int[10] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
         }
 
         public static ProfilePurge PurgeProfileRecipe = new ProfilePurge();
@@ -1621,6 +1624,7 @@ namespace NDispWin
                 WriteSubEntry(writer, "PurgeWait", DispProg.PurgeProfileRecipe.PurgeWait);
                 WriteSubEntry(writer, "PurgePostVac", DispProg.PurgeProfileRecipe.PurgePostVac);
                 WriteSubEntry(writer, "PurgeStageCount", DispProg.PurgeProfileRecipe.PurgeStageCount);
+                WriteSubEntry(writer, "BrushCount", DispProg.PurgeProfileRecipe.BrushCount);
 
                 writer.WriteEndElement();//end entry
                 #endregion
@@ -1964,6 +1968,7 @@ namespace NDispWin
             Head_PitchX = 0;
             Head_NeedlePitchY = 0;
             DispCtrl_ForceTimeMode = false;
+            DispProg.PurgeProfileRecipe.BrushCount = new int[10] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };//old program without BrushCount does not brush
 
             using (XmlReader reader = XmlReader.Create(_FullFilename))
             {
@@ -2428,6 +2433,9 @@ namespace NDispWin
 
                                                         case "PurgeStageCount":
                                                             DispProg.PurgeProfileRecipe.PurgeStageCount = ReadSubEntry(reader, new int[10] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }); break;
+
+                                                        case "BrushCount":
+                                                            DispProg.PurgeProfileRecipe.BrushCount = ReadSubEntry(reader, new int[10] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }); break;
                                                     }
                                                 }
                                             }
@@ -4407,6 +4415,7 @@ namespace NDispWin
 
             public bool IsBusy = false;
             private bool Running = false;
+            public bool IsRunning { get { return Running; } }//read by TaskDisp.Brush to stop scrub on Pause/Stop
 
             double rt_Layout_Rel_X = 0;
             double rt_Layout_Rel_Y = 0;
@@ -4693,6 +4702,11 @@ namespace NDispWin
                                 OnEvent.PurgeCount[(int)OnEvent.EEvent.OnStart],
                                 OnEvent.PurgePostVac[(int)OnEvent.EEvent.OnStart]
                                 )) goto _Pause;
+                        }
+
+                        if (OnEvent.BrushCount[(int)OnEvent.EEvent.OnStart] > 0)
+                        {
+                            if (!TaskDisp.Brush.Execute(b_Head1, b_Head2, OnEvent.BrushCount[(int)OnEvent.EEvent.OnStart])) goto _Pause;
                         }
 
                         if (OnEvent.PurgeStageCount[(int)OnEvent.EEvent.OnStart] > 0)
@@ -10193,6 +10207,34 @@ namespace NDispWin
                                     break;
                                 }
                             #endregion
+                            case ECmd.BRUSH:
+                                #region
+                                {
+                                    EMsg = Msg + " BRUSH";
+
+                                    if (!b_InLoop && !Running) goto _Pause;
+                                    if (b_SecondHalf || b_IsNeedle2) break;
+
+                                    TConditions Conds = new TConditions(Line, ActiveLine);
+                                    if (Conds.IsDisabled) break;
+                                    if (Conds.IsNone)
+                                    {
+                                        if (!rt_Cond) break;
+                                    }
+                                    else
+                                    {
+                                        if (!Conds.IsTrue) break;
+                                        ExecutedLines.Add(Line);
+                                    }
+
+                                    b_Flag_ConsecutiveUnit = false;
+
+                                    if (RunMode == ERunMode.Camera) break;//Brush only in Normal and Dry
+
+                                    if (!TaskDisp.Brush.Execute(true, DispProg.rt_SyncHead2, ActiveLine.IPara[2])) goto _Pause;
+                                    break;
+                                }
+                            #endregion
                             #region GO_PMAINT
                             case ECmd.GO_PMAINT:
                                 {
@@ -11361,6 +11403,11 @@ namespace NDispWin
                                             OnEvent.PurgeCount[(int)OnEvent.EEvent.OnFill],
                                             OnEvent.PurgePostVac[(int)OnEvent.EEvent.OnFill]
                                             )) goto _Pause;
+                                    }
+
+                                    if (OnEvent.BrushCount[(int)OnEvent.EEvent.OnFill] > 0)
+                                    {
+                                        if (!TaskDisp.Brush.Execute(b_Head1, b_Head2, OnEvent.BrushCount[(int)OnEvent.EEvent.OnFill])) goto _Pause;
                                     }
 
                                     if (OnEvent.PurgeStageCount[(int)OnEvent.EEvent.OnFill] > 0)

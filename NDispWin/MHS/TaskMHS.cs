@@ -6822,6 +6822,7 @@ namespace NDispWin
                             {
                                 if (TaskConv.RightMode == TaskConv.ERightMode.ElevatorZ && !TaskElev.Right.ReadyToReceive) goto _End;
                                 if (!MoveProToOut()) goto _End;
+                                goto _End;//Out occupied now: send it out next cycle before running the belt for Pre->Pro
                             }
                             if (Status == EConvStatus.Stop) goto _End;
                         }

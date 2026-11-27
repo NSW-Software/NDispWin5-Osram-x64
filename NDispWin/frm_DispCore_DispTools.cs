@@ -856,6 +856,7 @@ namespace NDispWin
             btn_CPF_Clean.Enabled = true;
             btn_CPF_Purge.Enabled = true;
             btn_CPF_Flush.Enabled = true;
+            btn_CPF_Brush.Enabled = true;
 
             gbox_CPF.Visible = true;
         }
@@ -932,6 +933,25 @@ namespace NDispWin
             finally
             {
                 TaskDisp.FPressOff();
+                DefineSafety.DoorLock = false;
+                EnableControls();
+            }
+            gbox_CPF.Visible = false;
+        }
+        private void btn_CPF_Brush_Click(object sender, EventArgs e)
+        {
+            if (!TaskGantry.CheckDoorSw()) return;
+
+            DefineSafety.DoorLock = true;
+
+            try
+            {
+                MsgBox.Processing("Task Brush Needle in progress.", () => TaskDisp.Brush.Execute(true, TaskDisp.Head_Operation == TaskDisp.EHeadOperation.Sync));
+            }
+            catch
+            { }
+            finally
+            {
                 DefineSafety.DoorLock = false;
                 EnableControls();
             }

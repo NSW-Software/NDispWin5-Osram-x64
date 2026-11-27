@@ -56,7 +56,7 @@ namespace NDispWin
 
             this.Text = CmdName;
 
-            pnl_Count.Visible = (CmdLine.Cmd == DispProg.ECmd.PP_RECYCLE_B || CmdLine.Cmd == DispProg.ECmd.PP_RECYCLE_N);
+            pnl_Count.Visible = (CmdLine.Cmd == DispProg.ECmd.PP_RECYCLE_B || CmdLine.Cmd == DispProg.ECmd.PP_RECYCLE_N || CmdLine.Cmd == DispProg.ECmd.BRUSH);
             pnl_Method.Visible = (CmdLine.Cmd == DispProg.ECmd.PP_RECYCLE_B);
 
             UpdateDisplay();
@@ -64,7 +64,10 @@ namespace NDispWin
 
         private void lbl_Count_Click(object sender, EventArgs e)
         {
-            UC.AdjustExec(CmdName + ", Count", ref CmdLine.IPara[2], 1, 20);
+            if (CmdLine.Cmd == DispProg.ECmd.BRUSH)
+                UC.AdjustExec(CmdName + ", Count", ref CmdLine.IPara[2], 0, 50);//0 - use Brush setup Count
+            else
+                UC.AdjustExec(CmdName + ", Count", ref CmdLine.IPara[2], 1, 20);
             UpdateDisplay();
         }
 

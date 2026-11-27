@@ -64,6 +64,11 @@ namespace NDispWin
                                         DispProg.OnEvent.PurgeCount[(int)DispProg.OnEvent.EEvent.OnFill],
                                         DispProg.OnEvent.PurgePostVac[(int)DispProg.OnEvent.EEvent.OnFill]
                                         )) goto _Error;
+
+                                    if (DispProg.OnEvent.BrushCount[(int)DispProg.OnEvent.EEvent.OnFill] > 0)
+                                    {
+                                        if (!TaskDisp.Brush.Execute(bHeadRun[0], bHeadRun[1], DispProg.OnEvent.BrushCount[(int)DispProg.OnEvent.EEvent.OnFill])) goto _Error;
+                                    }
                                 }
                             }
                             else
@@ -1199,6 +1204,11 @@ namespace NDispWin
                                             DispProg.OnEvent.PurgeCount[(int)DispProg.OnEvent.EEvent.OnFill],
                                             DispProg.OnEvent.PurgePostVac[(int)DispProg.OnEvent.EEvent.OnFill]
                                             )) goto _Error;
+
+                                        if (DispProg.OnEvent.BrushCount[(int)DispProg.OnEvent.EEvent.OnFill] > 0)
+                                        {
+                                            if (!TaskDisp.Brush.Execute(bHeadRun[0], bHeadRun[1], DispProg.OnEvent.BrushCount[(int)DispProg.OnEvent.EEvent.OnFill])) goto _Error;
+                                        }
                                     }
                                 }
 
@@ -1550,8 +1560,11 @@ namespace NDispWin
                                             bool bGradualRFRatio = profMode == 2;
                                             if (bGradualRFRatio)
                                             {
-                                                double dRiseSegChange = (1 - Line.DPara[50]) / segCount;
-												double dFallSegChange = (1 - Line.DPara[60]) / segCount;
+                                                //Profile 2 own Rise/Fall start ratio DPara[70]/[71]; 0 (old recipe) falls back to Profile 1 first value
+                                                riseSegVolRatio[0] = Line.DPara[70] > 0 ? Line.DPara[70] : Line.DPara[50];
+                                                fallSegVolRatio[0] = Line.DPara[71] > 0 ? Line.DPara[71] : Line.DPara[60];
+                                                double dRiseSegChange = (1 - riseSegVolRatio[0]) / segCount;
+												double dFallSegChange = (1 - fallSegVolRatio[0]) / segCount;
 												for (int i = 1; i < segCount; i++)
                                                 {
                                                     riseSegVolRatio[i] = riseSegVolRatio[0] + dRiseSegChange;
@@ -1561,11 +1574,15 @@ namespace NDispWin
 											
                                             string sRiseSegVol = "";
                                             string sFallSegVol = "";
-											double dRiseLGCStartRatio = Line.DPara[14];
+											double dRSLGR = 1;//Profile 1: no Linear Gradient Comp
+                                            if (profMode == 2)
+                                            {
+                                                double dRiseLGCStartRatio = Line.DPara[14];
 
-                                            //TFPump.PP4.PistonStroke
-                                            double dStrokeRatio = TFPump.PP4.PistonStroke - (Math.Abs(TaskGantry.PAPos)) / TFPump.PP4.PistonStroke;
-                                            double dRSLGR = dRiseLGCStartRatio * dStrokeRatio;//LinearGradientCompStartRatio(LGCSR)
+                                                //TFPump.PP4.PistonStroke
+                                                double dStrokeRatio = (TFPump.PP4.PistonStroke - Math.Abs(TaskGantry.PAPos)) / TFPump.PP4.PistonStroke;//remaining stroke 1(full)..0(empty)
+                                                dRSLGR = 1 + (dRiseLGCStartRatio - 1) * dStrokeRatio;//LinearGradientCompStartRatio(LGCSR) at full stroke, linear to 1 at stroke end
+                                            }
 
 											for (int i = 0; i < segCount; i++)
                                             {
@@ -1610,7 +1627,7 @@ namespace NDispWin
                                                 sSegFallSpeed += $"{segFallSpeed[i]:f3},";
                                             }
 
-                                            constLineLength = lineLength - (segSize * (segCount - 1) *2);
+                                            constLineLength = lineLength - (segSize * segCount *2);//rise and fall each move segCount segments
                                             relConstXY = new TPos2(constLineLength / lineLength * relLineEndXY.X, constLineLength / lineLength * relLineEndXY.Y);
 
                                             Log.AddToEventLog($"Profile {profMode},SegCount={(int)segCount}, SegSize={segSize:f3}");
@@ -1995,6 +2012,11 @@ namespace NDispWin
                                             DispProg.OnEvent.PurgeCount[(int)DispProg.OnEvent.EEvent.OnFill],
                                             DispProg.OnEvent.PurgePostVac[(int)DispProg.OnEvent.EEvent.OnFill]
                                             )) goto _Error;
+
+                                        if (DispProg.OnEvent.BrushCount[(int)DispProg.OnEvent.EEvent.OnFill] > 0)
+                                        {
+                                            if (!TaskDisp.Brush.Execute(bHeadRun[0], bHeadRun[1], DispProg.OnEvent.BrushCount[(int)DispProg.OnEvent.EEvent.OnFill])) goto _Error;
+                                        }
                                     }
                                 }
 

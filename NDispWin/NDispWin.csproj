@@ -834,6 +834,12 @@
     <Compile Include="DispSetup\frm_DispCore_DispSetup_PurgeStage.Designer.cs">
       <DependentUpon>frm_DispCore_DispSetup_PurgeStage.cs</DependentUpon>
     </Compile>
+    <Compile Include="DispSetup\frm_DispCore_DispSetup_Brush.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="DispSetup\frm_DispCore_DispSetup_Brush.Designer.cs">
+      <DependentUpon>frm_DispCore_DispSetup_Brush.cs</DependentUpon>
+    </Compile>
     <Compile Include="frm_DispCore_DrawOfstAdjust.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -1564,6 +1570,9 @@
     <EmbeddedResource Include="DispSetup\frm_DispCore_DispSetup_PurgeStage.resx">
       <DependentUpon>frm_DispCore_DispSetup_PurgeStage.cs</DependentUpon>
       <SubType>Designer</SubType>
+    </EmbeddedResource>
+    <EmbeddedResource Include="DispSetup\frm_DispCore_DispSetup_Brush.resx">
+      <DependentUpon>frm_DispCore_DispSetup_Brush.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="frm_DispCore_DispTools.resx">
       <DependentUpon>frm_DispCore_DispTools.cs</DependentUpon>

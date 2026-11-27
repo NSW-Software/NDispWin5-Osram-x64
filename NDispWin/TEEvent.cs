@@ -168,6 +168,7 @@ namespace NDispWin
         public static TEEvent CLEAN_NEEDLE = new TEEvent(2300, "Clean Needle.");
         public static TEEvent PURGE_NEEDLE = new TEEvent(2301, "Purge Needle.");
         public static TEEvent FLUSH_NEEDLE = new TEEvent(2301, "Flush Needle.");
+        public static TEEvent BRUSH_NEEDLE = new TEEvent(2302, "Brush Needle.");
 
         public static TEEvent PROG_UNLOCK_Z = new TEEvent(2400, "Program Mode Unlock Z.");
 

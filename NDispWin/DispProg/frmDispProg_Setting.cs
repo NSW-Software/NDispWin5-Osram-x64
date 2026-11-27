@@ -145,6 +145,7 @@ namespace NDispWin
             lblOnStartPurgePostVac.Text = $"{DispProg.OnEvent.PurgePostVac[iEvent]}";
 
             lblOnStartPurgeStageCount.Text = $"{DispProg.OnEvent.PurgeStageCount[iEvent]}";
+            lblOnStartBrushCount.Text = $"{DispProg.OnEvent.BrushCount[iEvent]}";
 
             cbEnablePurgeRecipe.Checked = DispProg.OnEvent.PurgeRecipe;
             gboxTempCtrl.Visible = GDefine.TempCtrl_Type == GDefine.ETempCtrl.Autonics_TX_TK;
@@ -647,6 +648,12 @@ namespace NDispWin
         private void lblOnStartPurgePostVac_Click(object sender, EventArgs e)
         {
             UC.AdjustExec("Disp Prog, OnStart Purge PostVac", ref DispProg.OnEvent.PurgePostVac[iEvent], 0, 5000);
+            UpdateDisplay();
+        }
+
+        private void lblOnStartBrushCount_Click(object sender, EventArgs e)
+        {
+            UC.AdjustExec("Disp Prog, OnStart Brush Count", ref DispProg.OnEvent.BrushCount[iEvent], 0, 50);
             UpdateDisplay();
         }
 

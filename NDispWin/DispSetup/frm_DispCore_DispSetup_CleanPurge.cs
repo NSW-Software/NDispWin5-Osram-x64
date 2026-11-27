@@ -306,5 +306,11 @@ namespace NDispWin
             frm_DispProg_WipeStage frm = new frm_DispProg_WipeStage();
             frm.ShowDialog();
         }
+
+        private void btn_Brush_Click(object sender, EventArgs e)
+        {
+            frm_DispCore_DispSetup_Brush frm = new frm_DispCore_DispSetup_Brush();
+            frm.ShowDialog();
+        }
     }
 }

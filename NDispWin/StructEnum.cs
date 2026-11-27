@@ -1700,6 +1700,8 @@ namespace NDispWin
 
             WipeA = 80,
             WipeB = 81,
+            BrushA = 82,
+            BrushB = 83,
 
             MonCamera = 90,
         }

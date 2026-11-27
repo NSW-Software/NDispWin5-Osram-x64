@@ -118,15 +118,17 @@ namespace NDispWin
 
             string sRise = "";
             string sFall = "";
+            int riseIdx = CmdLine.IPara[9] == 2 ? 70 : 50;//Profile 2 own Rise start ratio slot
+            int fallIdx = CmdLine.IPara[9] == 2 ? 71 : 60;//Profile 2 own Fall start ratio slot
             for (int i = 0; i < 10; i++)
             {
-                sRise += $"{CmdLine.DPara[i + 50]:f2}\n";
+                sRise += $"{CmdLine.DPara[i + riseIdx]:f2}\n";
                 if (CmdLine.IPara[9] == 2) break;
                 if (i >= (int)CmdLine.DPara[25] - 1) break;
             }
 			for (int i = 0; i < 10; i++)
 			{
-				sFall += $"{CmdLine.DPara[i + 60]:f2}\n";
+				sFall += $"{CmdLine.DPara[i + fallIdx]:f2}\n";
 				if (CmdLine.IPara[9] == 2) break;
 				if (i >= (int)CmdLine.DPara[25] - 1) break;
 			}
@@ -171,6 +173,8 @@ namespace NDispWin
             }
 
             if (CmdLine.DPara[14] == 0) CmdLine.DPara[14] = 1;
+            if (CmdLine.DPara[70] == 0) CmdLine.DPara[70] = CmdLine.DPara[50];//Profile 2 Rise start ratio, seed from Profile 1 for old recipe
+            if (CmdLine.DPara[71] == 0) CmdLine.DPara[71] = CmdLine.DPara[60];//Profile 2 Fall start ratio, seed from Profile 1 for old recipe
 
 			UpdateDisplay();
         }
@@ -185,15 +189,16 @@ namespace NDispWin
 
         private void btn_OK_Click(object sender, EventArgs e)
         {
+            bool bProf2 = CmdLine.IPara[9] == 2;//Profile 2 saves 1 value to its own slot DPara[70]/[71]
             string startSeg = rtbRiseRatio.Text;
             double[] startSegArr = startSeg.Split(new[] { ',', '\n' }, StringSplitOptions.RemoveEmptyEntries)
                 .Select(s => double.Parse(s)).ToArray();
-            Array.Copy(startSegArr, 0, CmdLine.DPara, 50, startSegArr.Length);
+            Array.Copy(startSegArr, 0, CmdLine.DPara, bProf2 ? 70 : 50, bProf2 ? Math.Min(1, startSegArr.Length) : startSegArr.Length);
 
             string endSeg = rtbFallRatio.Text;
             double[] endSegArr = endSeg.Split(new[] { ',', '\n' }, StringSplitOptions.RemoveEmptyEntries)
                 .Select(s => double.Parse(s)).ToArray();
-            Array.Copy(endSegArr, 0, CmdLine.DPara, 60, endSegArr.Length);
+            Array.Copy(endSegArr, 0, CmdLine.DPara, bProf2 ? 71 : 60, bProf2 ? Math.Min(1, endSegArr.Length) : endSegArr.Length);
 
             DispProg.Script[ProgNo].CmdList.Line[LineNo].Copy(CmdLine);
             frm_DispProg2.Done = true;

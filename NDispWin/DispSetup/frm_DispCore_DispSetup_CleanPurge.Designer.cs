@@ -86,6 +86,7 @@
             this.btn_Close = new System.Windows.Forms.Button();
             this.btn_Save = new System.Windows.Forms.Button();
             this.btn_WipeStage = new System.Windows.Forms.Button();
+            this.btn_Brush = new System.Windows.Forms.Button();
             this.l_gbox_Purge.SuspendLayout();
             this.l_gbox_Clean.SuspendLayout();
             this.groupBox1.SuspendLayout();
@@ -817,11 +818,24 @@
             this.btn_WipeStage.UseVisualStyleBackColor = true;
             this.btn_WipeStage.Click += new System.EventHandler(this.btn_WipeStage_Click);
             // 
+            // btn_Brush
+            //
+            this.btn_Brush.AccessibleDescription = "Brush";
+            this.btn_Brush.Location = new System.Drawing.Point(165, 543);
+            this.btn_Brush.Margin = new System.Windows.Forms.Padding(2);
+            this.btn_Brush.Name = "btn_Brush";
+            this.btn_Brush.Size = new System.Drawing.Size(75, 36);
+            this.btn_Brush.TabIndex = 181;
+            this.btn_Brush.Text = "Brush";
+            this.btn_Brush.UseVisualStyleBackColor = true;
+            this.btn_Brush.Click += new System.EventHandler(this.btn_Brush_Click);
+            //
             // frm_DispCore_DispSetup_CleanPurge
             // 
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.None;
             this.ClientSize = new System.Drawing.Size(622, 591);
             this.ControlBox = false;
+            this.Controls.Add(this.btn_Brush);
             this.Controls.Add(this.btn_WipeStage);
             this.Controls.Add(this.btn_Save);
             this.Controls.Add(this.btn_Close);
@@ -908,5 +922,6 @@
         private System.Windows.Forms.Button btn_Close;
         private System.Windows.Forms.Button btn_Save;
         private System.Windows.Forms.Button btn_WipeStage;
+        private System.Windows.Forms.Button btn_Brush;
     }
 }

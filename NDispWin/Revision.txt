@@ -14,6 +14,14 @@ OsKm
 8.	Volume become higher after material refill 
 9.	Frequency of software hang very high. Camera Offset, select units layout, key parameter…  
 
+ver 6.1.9.38 KY - 20261127
+- [BugFix] End cycle after Pro->Out so Out is sent out before Pre->Pro will cause 4215 OUT at first panel load out
+- [BugFix] PAR_LINES Profile 1 no longer applies Linear Gradient Comp Start Ratio (Profile 2 only)
+- [BugFix] PAR_LINES Profile 2 fixed Rise Linear Gradient Comp Start Ratio stroke ratio calculation (missing brackets)
+- [BugFix] PAR_LINES Profile 1/2 fixed const line length (segCount-1 to segCount) so path no longer runs 2x SegSize past line end
+- [Improve] PAR_LINES Profile 2 Rise/Fall start ratio saved separately (DPara[70]/[71]), no longer shares Profile 1 first Rise/Fall value
+- [Feature] Added Brush needle clean sequence - taught line (start, pass points, end), one-direction wipes Start to End, lift and return between wipes, Count times, setup page, BRUSH cmd, OnStart/OnFill BrushCount, DoBrush func, BrushA/B and DispTools buttons
+
 ver 6.1.9.37 KY - 20261012 [Improve]
 - Refactor lot end define for ELEV_PUSHER_CONT_SEND_FAIL to stop input first without stopping machine dispense
 

@@ -64,6 +64,7 @@
             this.btn_CPF_Flush = new System.Windows.Forms.Button();
             this.btn_CPF_Purge = new System.Windows.Forms.Button();
             this.btn_CPF_Clean = new System.Windows.Forms.Button();
+            this.btn_CPF_Brush = new System.Windows.Forms.Button();
             this.btn_CPF = new System.Windows.Forms.Button();
             this.btn_StartIdle = new System.Windows.Forms.Button();
             this.pnl_OsramSCC = new System.Windows.Forms.Panel();
@@ -446,6 +447,7 @@
             this.gbox_CPF.AccessibleDescription = "Clean Purge";
             this.gbox_CPF.AutoSize = true;
             this.gbox_CPF.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
+            this.gbox_CPF.Controls.Add(this.btn_CPF_Brush);
             this.gbox_CPF.Controls.Add(this.btn_CPF_Cancel);
             this.gbox_CPF.Controls.Add(this.btn_CPF_Flush);
             this.gbox_CPF.Controls.Add(this.btn_CPF_Purge);
@@ -453,7 +455,7 @@
             this.gbox_CPF.Location = new System.Drawing.Point(658, 246);
             this.gbox_CPF.Name = "gbox_CPF";
             this.gbox_CPF.Padding = new System.Windows.Forms.Padding(5);
-            this.gbox_CPF.Size = new System.Drawing.Size(140, 240);
+            this.gbox_CPF.Size = new System.Drawing.Size(140, 290);
             this.gbox_CPF.TabIndex = 73;
             this.gbox_CPF.TabStop = false;
             this.gbox_CPF.Text = "Clean Purge";
@@ -462,7 +464,7 @@
             // btn_CPF_Cancel
             // 
             this.btn_CPF_Cancel.AccessibleDescription = "Cancel";
-            this.btn_CPF_Cancel.Location = new System.Drawing.Point(10, 175);
+            this.btn_CPF_Cancel.Location = new System.Drawing.Point(10, 225);
             this.btn_CPF_Cancel.Margin = new System.Windows.Forms.Padding(5);
             this.btn_CPF_Cancel.Name = "btn_CPF_Cancel";
             this.btn_CPF_Cancel.Size = new System.Drawing.Size(120, 40);
@@ -506,6 +508,18 @@
             this.btn_CPF_Clean.Text = "Clean";
             this.btn_CPF_Clean.UseVisualStyleBackColor = true;
             this.btn_CPF_Clean.Click += new System.EventHandler(this.btn_CPFClean_Click);
+            //
+            // btn_CPF_Brush
+            //
+            this.btn_CPF_Brush.AccessibleDescription = "Brush";
+            this.btn_CPF_Brush.Location = new System.Drawing.Point(10, 175);
+            this.btn_CPF_Brush.Margin = new System.Windows.Forms.Padding(5);
+            this.btn_CPF_Brush.Name = "btn_CPF_Brush";
+            this.btn_CPF_Brush.Size = new System.Drawing.Size(120, 40);
+            this.btn_CPF_Brush.TabIndex = 76;
+            this.btn_CPF_Brush.Text = "Brush";
+            this.btn_CPF_Brush.UseVisualStyleBackColor = true;
+            this.btn_CPF_Brush.Click += new System.EventHandler(this.btn_CPF_Brush_Click);
             // 
             // btn_CPF
             // 
@@ -878,6 +892,7 @@
         private System.Windows.Forms.Button btn_CPF_Flush;
         private System.Windows.Forms.Button btn_CPF_Purge;
         private System.Windows.Forms.Button btn_CPF_Clean;
+        private System.Windows.Forms.Button btn_CPF_Brush;
         private System.Windows.Forms.Button btn_CPF;
         private System.Windows.Forms.Button btn_StartIdle;
         private System.Windows.Forms.Panel pnl_OsramSCC;
