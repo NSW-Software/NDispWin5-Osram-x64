@@ -3942,6 +3942,12 @@ namespace NDispWin
         {
             Event.TEACH_NEEDLE_OFST.Set("Type", "Touch_Dot_Set");
 
+            //The teach dots below set TFPump.PP4.DispAmounts, which is the live dispense volume
+            //(PP_HeadA/B_DispBaseVol). OSRAM_ICC sets that volume once per panel, so a Teach Needle
+            //mid-panel left the rest of the panel at BackSuck + TeachNeedle_DotVolume (lot KGJ3308K).
+            //Restored in finally, whether the teach completes, is cancelled or fails.
+            double[] savedDispAmounts = TFPump.PP4.DispAmounts;
+
             try
             {
                 #region Check Ready
@@ -4659,6 +4665,7 @@ namespace NDispWin
             }
             finally
             {
+                TFPump.PP4.DispAmounts = savedDispAmounts;
                 TaskDisp.FPressOff();
             }
             return true;

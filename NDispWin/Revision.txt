@@ -15,6 +15,10 @@ OsKm
 9.	Frequency of software hang very high. Camera Offset, select units layout, key parameter…  
 
 
+ver 6.1.9.49 RS - 20261127 [fix]
+TaskDisp
+> TeachNeedleOfst_Touch_Dot_Set: save and restore TFPump.PP4.DispAmounts, so a Teach Needle mid-panel no longer leaves the rest of the panel at BackSuck + TeachNeedle_DotVolume (0.45 ul, lot KGJ3308K)
+
 ver 6.1.9.48 RS - 20261105 [improve]
 frmOptions
 > Add Advance option "Enable Always Check Panel List" (default off, saved on click)
